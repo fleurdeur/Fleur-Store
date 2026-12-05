@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +116,7 @@ import com.fleur.store.ui.components.MarkdownView
 import com.fleur.store.ui.components.SectionHeader
 import com.fleur.store.ui.components.StatusPill
 import com.fleur.store.ui.components.StarMeta
+import com.fleur.store.ui.components.revealOnScroll
 import com.fleur.store.ui.formatDate
 import com.fleur.store.ui.recommendedAsset
 import com.fleur.store.ui.relativeTime
@@ -154,6 +158,11 @@ fun DetailScreen(
     var showHistory by remember { mutableStateOf(false) }
     var expandedRelease by remember { mutableStateOf<Long?>(null) }
     val compact by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 380 } }
+    val barColor by animateColorAsState(
+        targetValue = if (compact) MaterialTheme.colorScheme.surface else Color.Transparent,
+        animationSpec = tween(if (settings.animations) 220 else 0),
+        label = "detailBar",
+    )
     val isFavorite = viewModel.fullName in library.favorites
     val inWishlist = viewModel.fullName in library.wishlist
 
@@ -281,9 +290,7 @@ fun DetailScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (compact) MaterialTheme.colorScheme.surface else Color.Transparent,
-                ),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = barColor),
             )
         },
     ) { padding ->
@@ -305,6 +312,7 @@ fun DetailScreen(
                     contentPadding = PaddingValues(bottom = 36.dp),
                 ) {
                     item {
+                        Box(Modifier.revealOnScroll(0)) {
                         DetailHeader(
                             app = app,
                             latest = latest,
@@ -324,13 +332,14 @@ fun DetailScreen(
                             onMore = { showOptions = true },
                             onWishlist = { viewModel.toggleWishlist() },
                         )
+                        }
                     }
                     if (app.screenshots.isNotEmpty()) {
                         item {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(top = 18.dp, bottom = 8.dp),
+                                modifier = Modifier.revealOnScroll(1).padding(top = 18.dp, bottom = 8.dp),
                             ) {
                                 itemsIndexed(app.screenshots) { index, shot ->
                                     Surface(
@@ -357,7 +366,7 @@ fun DetailScreen(
                             Surface(
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                modifier = Modifier.revealOnScroll(0).fillMaxWidth().padding(20.dp),
                             ) {
                                 Column(Modifier.padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,7 +386,11 @@ fun DetailScreen(
                             }
                         }
                     }
-                    item { WhatsNewCard(app, latest, showHistory, onOpenUrl) { showHistory = !showHistory } }
+                    item {
+                        Box(Modifier.revealOnScroll(0)) {
+                            WhatsNewCard(app, latest, showHistory, onOpenUrl) { showHistory = !showHistory }
+                        }
+                    }
                     if (showHistory) {
                         item {
                             Column(Modifier.padding(horizontal = 20.dp)) {
@@ -394,7 +407,7 @@ fun DetailScreen(
                         }
                     }
                     item {
-                        Column(Modifier.padding(20.dp)) {
+                        Column(Modifier.revealOnScroll(0).padding(20.dp)) {
                             Text("Information", style = MaterialTheme.typography.titleLarge)
                             Spacer(Modifier.height(8.dp))
                             Surface(
@@ -439,7 +452,7 @@ fun DetailScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            modifier = Modifier.revealOnScroll(0).fillMaxWidth().padding(horizontal = 20.dp),
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -465,7 +478,7 @@ fun DetailScreen(
                         }
                     } else {
                         item {
-                            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                            Column(Modifier.revealOnScroll(0).padding(horizontal = 20.dp, vertical = 16.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("README", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                                     TextButton(onClick = { onOpenUrl(app.repo.htmlUrl) }) {
@@ -490,17 +503,17 @@ fun DetailScreen(
                     }
                     val relatedApps = related.filter { it.repo.fullName != app.repo.fullName }.take(8)
                     if (relatedApps.isNotEmpty()) {
-                        item { SectionHeader("More from ${app.repo.owner}") }
+                        item { SectionHeader("More from ${app.repo.owner}", modifier = Modifier.revealOnScroll(0)) }
                         item {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                items(relatedApps) { other ->
+                                itemsIndexed(relatedApps) { index, other ->
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                        modifier = Modifier.width(220.dp).clickable { onOpenApp(other.repo.owner, other.repo.name) },
+                                        modifier = Modifier.revealOnScroll(index).width(220.dp).clickable { onOpenApp(other.repo.owner, other.repo.name) },
                                     ) {
                                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             AppIcon(other, 46.dp)
@@ -775,12 +788,7 @@ private fun VersionHistoryRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            AnimatedChevron(expanded)
         }
         AnimatedVisibility(visible = expanded) {
             Column(Modifier.padding(top = 8.dp)) {
@@ -826,6 +834,22 @@ private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label
             Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+
+@Composable
+private fun AnimatedChevron(expanded: Boolean) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "chevron",
+    )
+    Icon(
+        Icons.Rounded.KeyboardArrowDown,
+        contentDescription = null,
+        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable

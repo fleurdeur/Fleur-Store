@@ -8,6 +8,7 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
+import coil3.svg.SvgDecoder
 import com.fleur.store.data.AppContainer
 import com.fleur.store.install.FleurNotifications
 import com.fleur.store.work.UpdateWorker
@@ -29,6 +30,7 @@ class FleurApp : Application() {
     private fun buildImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .crossfade(true)
+            .components { add(SvgDecoder.Factory()) }
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.20)

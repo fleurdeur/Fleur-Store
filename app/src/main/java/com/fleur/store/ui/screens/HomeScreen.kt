@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Campaign
@@ -55,6 +55,7 @@ import com.fleur.store.ui.components.FleurLogo
 import com.fleur.store.ui.components.SectionHeader
 import com.fleur.store.ui.components.ShimmerBox
 import com.fleur.store.ui.components.StatusPill
+import com.fleur.store.ui.components.revealOnScroll
 import com.fleur.store.ui.greeting
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,7 +117,7 @@ fun HomeScreen(
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 item {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Column(Modifier.revealOnScroll(0).padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Text(greeting(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Today", style = MaterialTheme.typography.displaySmall)
                         Spacer(Modifier.height(2.dp))
@@ -129,7 +130,12 @@ fun HomeScreen(
                             Spacer(Modifier.width(8.dp))
                             val remaining = state.rateRemaining
                             if (remaining != null && remaining < 15) {
-                                StatusPill("$remaining API calls left")
+                                StatusPill(
+                                    "$remaining left · Settings",
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable(onClick = onSettings),
+                                )
                             }
                         }
                     }
@@ -144,7 +150,11 @@ fun HomeScreen(
                             Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "Offline · showing your cached library",
+                                if (state.rateLimited) {
+                                    "API budget resting · showing your cached library"
+                                } else {
+                                    "Offline · showing your cached library"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -154,7 +164,7 @@ fun HomeScreen(
 
                 val banner = announcements.firstOrNull()
                 if (banner != null) {
-                    item { AnnouncementBanner(banner, onClick = onAnnouncements) }
+                    item { AnnouncementBanner(banner, onClick = onAnnouncements, modifier = Modifier.revealOnScroll(1)) }
                 }
 
                 if (state.loading) {
@@ -184,33 +194,39 @@ fun HomeScreen(
                         )
                     }
                 } else {
-                    item { FeaturedHero(featured, onClick = { onOpenApp(featured.repo.owner, featured.repo.name) }) }
+                    item {
+                        FeaturedHero(
+                            featured,
+                            onClick = { onOpenApp(featured.repo.owner, featured.repo.name) },
+                            modifier = Modifier.revealOnScroll(0),
+                        )
+                    }
                     item { Spacer(Modifier.height(14.dp)) }
 
                     if (newest.isNotEmpty()) {
-                        item { SectionHeader("New and updated", "Fresh commits from ${settings.username}") }
+                        item { SectionHeader("New and updated", "Fresh commits from ${settings.username}", modifier = Modifier.revealOnScroll(1)) }
                         item { AppCarousel(newest, onOpenApp) }
                     }
                     if (trending.any { it.repo.stars > 0 }) {
-                        item { SectionHeader("Trending", "Most starred in this store") }
+                        item { SectionHeader("Trending", "Most starred in this store", modifier = Modifier.revealOnScroll(1)) }
                         item { AppCarousel(trending, onOpenApp) }
                     }
                     if (downloaded.any { it.downloadCount > 0 }) {
-                        item { SectionHeader("Most downloaded", "Across every release") }
+                        item { SectionHeader("Most downloaded", "Across every release", modifier = Modifier.revealOnScroll(1)) }
                         item { AppCarousel(downloaded, onOpenApp) }
                     }
                     if (languages.isNotEmpty()) {
-                        item { SectionHeader("By language", "A quick way into the catalogue") }
+                        item { SectionHeader("By language", "A quick way into the catalogue", modifier = Modifier.revealOnScroll(1)) }
                         item {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                items(languages) { language ->
+                                itemsIndexed(languages) { index, language ->
                                     Surface(
                                         color = MaterialTheme.colorScheme.secondaryContainer,
                                         shape = RoundedCornerShape(50),
-                                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onSearch),
+                                        modifier = Modifier.revealOnScroll(index).clip(RoundedCornerShape(50)).clickable(onClick = onSearch),
                                     ) {
                                         Text(
                                             language,
@@ -222,13 +238,13 @@ fun HomeScreen(
                             }
                         }
                     }
-                    item { SectionHeader("Recently updated", "The latest pushes") }
-                    items(apps.sortedByDescending { it.repo.updatedAt.orEmpty() }.take(12), key = { it.repo.id }) { app ->
-                        AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) })
+                    item { SectionHeader("Recently updated", "The latest pushes", modifier = Modifier.revealOnScroll(1)) }
+                    itemsIndexed(apps.sortedByDescending { it.repo.updatedAt.orEmpty() }.take(12), key = { _, app -> app.repo.id }) { index, app ->
+                        AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) }, modifier = Modifier.revealOnScroll(index))
                     }
                     item {
                         Row(
-                            Modifier.fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(24.dp))
+                            Modifier.revealOnScroll(0).fillMaxWidth().padding(20.dp).clip(RoundedCornerShape(24.dp))
                                 .clickable(onClick = onDeveloper)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                 .padding(18.dp),
@@ -258,14 +274,18 @@ private fun AppCarousel(apps: List<StoreApp>, onOpenApp: (String, String) -> Uni
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(apps, key = { it.repo.id }) { app ->
-            AppCard(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) })
+        itemsIndexed(apps, key = { _, app -> app.repo.id }) { index, app ->
+            AppCard(
+                app,
+                onClick = { onOpenApp(app.repo.owner, app.repo.name) },
+                modifier = Modifier.revealOnScroll(index),
+            )
         }
     }
 }
 
 @Composable
-private fun AnnouncementBanner(announcement: Announcement, onClick: () -> Unit) {
+private fun AnnouncementBanner(announcement: Announcement, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         color = when (announcement.severity) {
             "critical" -> MaterialTheme.colorScheme.errorContainer
@@ -274,7 +294,7 @@ private fun AnnouncementBanner(announcement: Announcement, onClick: () -> Unit) 
             else -> MaterialTheme.colorScheme.primaryContainer
         },
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Campaign, contentDescription = null)

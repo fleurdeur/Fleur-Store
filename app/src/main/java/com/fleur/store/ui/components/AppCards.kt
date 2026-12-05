@@ -2,6 +2,7 @@ package com.fleur.store.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,9 +50,10 @@ import com.fleur.store.ui.relativeTime
 @Composable
 fun Modifier.pressScale(interaction: MutableInteractionSource): Modifier {
     val pressed by interaction.collectIsPressedAsState()
+    val motion = LocalMotionEnabled.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 650f),
+        targetValue = if (pressed && motion) 0.965f else 1f,
+        animationSpec = if (motion) spring(dampingRatio = 0.55f, stiffness = 650f) else tween(0),
         label = "pressScale",
     )
     return Modifier.graphicsLayer { scaleX = scale; scaleY = scale }

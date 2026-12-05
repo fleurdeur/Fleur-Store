@@ -2,6 +2,7 @@ package com.fleur.store.ui.components
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -36,6 +37,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -83,12 +88,23 @@ fun AppIcon(app: StoreApp, size: Dp, modifier: Modifier = Modifier) {
         MonogramIcon(app, size)
         val url = app.iconUrl
         if (!url.isNullOrBlank()) {
+            var loaded by remember(url) { mutableStateOf(false) }
+            val motion = LocalMotionEnabled.current
+            val alpha by animateFloatAsState(
+                if (loaded) 1f else 0f,
+                tween(if (motion) 320 else 0),
+                label = "iconAlpha",
+            )
             AsyncImage(
                 model = url,
                 contentDescription = "${app.repo.name} icon",
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(size * 0.24f)),
+                    .clip(RoundedCornerShape(size * 0.24f))
+                    .alpha(alpha),
             )
         }
     }

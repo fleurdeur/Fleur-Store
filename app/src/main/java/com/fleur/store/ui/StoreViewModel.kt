@@ -25,6 +25,7 @@ data class StoreUiState(
     val error: String? = null,
     val rateRemaining: Int? = null,
     val fromCache: Boolean = false,
+    val rateLimited: Boolean = false,
 )
 
 class StoreViewModel(private val container: AppContainer) : ViewModel() {
@@ -39,6 +40,7 @@ class StoreViewModel(private val container: AppContainer) : ViewModel() {
     val announcements: StateFlow<List<Announcement>> = _announcements.asStateFlow()
 
     private var loadJob: Job? = null
+    private var lastRefreshAt = 0L
 
     init {
         load(force = false)
@@ -71,12 +73,20 @@ class StoreViewModel(private val container: AppContainer) : ViewModel() {
                     error = snapshot.error,
                     rateRemaining = snapshot.rateRemaining,
                     fromCache = snapshot.fromCache,
+                    rateLimited = snapshot.rateLimited,
                 )
             }
         }
     }
 
-    fun refresh() = load(force = true)
+    fun refresh() {
+        // Pull-to-refresh is still explicit, but a 20 second floor prevents an
+        // accidental refresh storm from spending a whole hourly budget.
+        val now = System.currentTimeMillis()
+        if (now - lastRefreshAt < 20_000L) return
+        lastRefreshAt = now
+        load(force = true)
+    }
 
     fun loadAnnouncements() {
         viewModelScope.launch {

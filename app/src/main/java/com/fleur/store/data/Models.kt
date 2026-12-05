@@ -212,6 +212,7 @@ data class StoreSnapshot(
     val apps: List<StoreApp>,
     val rateRemaining: Int?,
     val fromCache: Boolean,
+    val rateLimited: Boolean = false,
     val error: String? = null,
 )
 

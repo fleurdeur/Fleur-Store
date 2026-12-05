@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fleur.store.ui.DeepLink
 import com.fleur.store.ui.FleurNavHost
+import com.fleur.store.ui.components.LocalMotionEnabled
 import com.fleur.store.ui.screens.OnboardingScreen
 import com.fleur.store.ui.theme.FleurTheme
 
@@ -72,6 +74,7 @@ class MainActivity : ComponentActivity() {
                     controller.isAppearanceLightStatusBars = !darkTheme
                     controller.isAppearanceLightNavigationBars = !darkTheme
                 }
+                CompositionLocalProvider(LocalMotionEnabled provides settings.animations) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (!settings.onboardingDone) {
                         OnboardingScreen(
@@ -90,6 +93,7 @@ class MainActivity : ComponentActivity() {
                             onDeepLinkConsumed = { pendingLink.value = null },
                         )
                     }
+                }
                 }
             }
         }

@@ -163,7 +163,7 @@ fun SettingsScreen(
                     ClickRow(
                         icon = Icons.Rounded.Key,
                         title = "GitHub access token",
-                        subtitle = if (hasToken) "Connected · encrypted with Android Keystore" else "Optional · add one to star repositories",
+                        subtitle = if (hasToken) "Connected · 5,000 API calls/hour" else "Recommended · 5,000 API calls/hour, encrypted",
                         onClick = { tokenDraft = ""; showTokenDialog = true },
                     )
                 }
@@ -398,7 +398,7 @@ fun SettingsScreen(
             text = {
                 Column {
                     Text(
-                        "A fine-grained token with public read access is enough. It is encrypted with a key that never leaves the Android Keystore. Without a token the store still works, but starring is disabled and rate limits are lower.",
+                        "A fine-grained token with public read access is enough. It lifts the GitHub API budget from 60 to 5,000 calls per hour and enables starring. It is encrypted with a key that never leaves the Android Keystore. Fleur Store also caches aggressively and pauses before the anonymous budget runs out, so browsing stays available without a token.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.height(12.dp))

@@ -20,22 +20,29 @@ class StoreRepository(
     private val mediaCache = ConcurrentHashMap<String, MediaSet>()
     private val readmeCache = ConcurrentHashMap<String, String>()
     private val gate = Semaphore(4)
+    private var mediaOwner: String? = null
 
     suspend fun snapshot(force: Boolean = false): StoreSnapshot = withContext(Dispatchers.IO) {
         val username = settings.settings.value.username
         try {
+            // Free endpoint: learn the real remaining budget before spending it.
+            api.syncBudget()
             val (repos, response) = api.repositories(username, force)
-            if (force) {
-                releaseCache.clear()
+            if (force) releaseCache.clear()
+            if (mediaOwner != username) {
                 mediaCache.clear()
                 readmeCache.clear()
+                mediaOwner = username
             }
             val apps = coroutineScope {
                 repos.map { repo ->
                     async {
                         gate.withPermit {
-                            val releases = releases(repo.fullName, force)
-                            StoreApp(repo = repo, releases = releases, media = MediaSet(iconUrl = guessIcon(repo)))
+                            // One failure (for example a repo with no releases)
+                            // should never blank the whole catalogue.
+                            val list = runCatching { releases(repo.fullName, force) }.getOrDefault(emptyList())
+                            val media = runCatching { media(repo, force) }.getOrDefault(MediaSet())
+                            StoreApp(repo = repo, releases = list, media = media)
                         }
                     }
                 }.awaitAll()
@@ -44,12 +51,14 @@ class StoreRepository(
                 apps = apps,
                 rateRemaining = response.rateRemaining,
                 fromCache = response.fromCache,
+                rateLimited = response.rateLimited,
             )
         } catch (e: Exception) {
             StoreSnapshot(
                 apps = emptyList(),
                 rateRemaining = null,
                 fromCache = true,
+                rateLimited = (e as? ApiException)?.status == 403,
                 error = e.message ?: "Something went wrong while talking to GitHub.",
             )
         }
@@ -71,13 +80,14 @@ class StoreRepository(
     suspend fun appDetail(repo: Repo, force: Boolean = false): StoreApp = withContext(Dispatchers.IO) {
         val releases = releases(repo.fullName, force)
         val media = media(repo, force)
-        val readme = readme(repo, force)
-        val shots = if (media.screenshots.isNotEmpty()) media.screenshots else imagesFromMarkdown(readme, repo)
-        StoreApp(repo, releases, media.copy(screenshots = shots))
+        StoreApp(repo, releases, media)
     }
 
     suspend fun media(repo: Repo, force: Boolean = false): MediaSet {
-        if (!force) mediaCache[repo.fullName]?.let { return it }
+        // Images change rarely. Keep this in memory for the session and in Room
+        // for 24 hours, so browsing and pull-to-refresh do not spend API calls
+        // rediscovering the same tree.
+        mediaCache[repo.fullName]?.let { return it }
         val result = discoverMedia(repo, force)
         mediaCache[repo.fullName] = result
         return result
@@ -85,7 +95,7 @@ class StoreRepository(
 
     suspend fun readme(repo: Repo, force: Boolean = false): String? {
         if (!force) readmeCache[repo.fullName]?.let { return it }
-        val text = api.readme(repo.fullName, force)
+        val text = api.readmeRaw(repo.fullName, repo.defaultBranch, force)
         if (text != null) readmeCache[repo.fullName] = text
         return text
     }
@@ -122,78 +132,11 @@ class StoreRepository(
     }
 
     private suspend fun discoverMedia(repo: Repo, force: Boolean): MediaSet {
-        val base = "https://raw.githubusercontent.com/${repo.fullName}/${repo.defaultBranch}"
-        var icon: String? = null
-        var feature: String? = null
-        val screenshots = mutableListOf<String>()
-        val storeEntries = api.contents(repo.fullName, ".store", force)
-        storeEntries.forEach { entry ->
-            val name = entry.optString("name")
-            val type = entry.optString("type")
-            val download = entry.optString("download_url").takeUnless { it == "null" || it.isBlank() }
-            when {
-                type == "file" && name.startsWith("icon", true) -> icon = download ?: "$base/.store/$name"
-                type == "file" && (name.startsWith("feature", true) || name.startsWith("hero", true)) ->
-                    feature = download ?: "$base/.store/$name"
-                type == "dir" && name.equals("screenshots", true) -> Unit
-            }
-        }
-        if (storeEntries.any { it.optString("name").equals("screenshots", true) }) {
-            api.contents(repo.fullName, ".store/screenshots", force).forEach { entry ->
-                if (entry.optString("type") == "file" && isImageName(entry.optString("name"))) {
-                    entry.optString("download_url").takeUnless { it == "null" || it.isBlank() }?.let { screenshots.add(it) }
-                }
-            }
-        }
-        if (icon == null || screenshots.isEmpty()) {
-            val fastlane = api.contents(repo.fullName, "fastlane/metadata/android/en-US/images", force)
-            fastlane.forEach { entry ->
-                val name = entry.optString("name")
-                val download = entry.optString("download_url").takeUnless { it == "null" || it.isBlank() }
-                when {
-                    name.equals("icon.png", true) -> icon = download ?: "$base/fastlane/metadata/android/en-US/images/icon.png"
-                    name.equals("featureGraphic.png", true) -> feature = download
-                }
-            }
-            if (screenshots.isEmpty()) {
-                api.contents(repo.fullName, "fastlane/metadata/android/en-US/images/phoneScreenshots", force)
-                    .filter { it.optString("type") == "file" && isImageName(it.optString("name")) }
-                    .mapNotNull { it.optString("download_url").takeUnless { u -> u == "null" || u.isBlank() } }
-                    .forEach { screenshots.add(it) }
-            }
-        }
-        if (icon == null) icon = guessIcon(repo)
-        return MediaSet(icon, screenshots.take(12), feature)
-    }
-
-    private fun guessIcon(repo: Repo): String {
-        val base = "https://raw.githubusercontent.com/${repo.fullName}/${repo.defaultBranch}"
-        return "$base/.store/icon.png"
-    }
-
-    private fun isImageName(name: String): Boolean = listOf(".png", ".jpg", ".jpeg", ".webp")
-        .any { name.lowercase().endsWith(it) }
-
-    private fun imagesFromMarkdown(markdown: String?, repo: Repo): List<String> {
-        if (markdown.isNullOrBlank()) return emptyList()
-        val base = "https://raw.githubusercontent.com/${repo.fullName}/${repo.defaultBranch}/"
-        val regex = Regex("""!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
-        return regex.findAll(markdown)
-            .map { it.groupValues[1] }
-            .filterNot { url ->
-                url.contains("shields.io") || url.contains("badge") || url.contains("badgen") ||
-                    url.endsWith(".svg") || url.contains("trendshift") || url.contains("contrib.rocks")
-            }
-            .map { url ->
-                when {
-                    url.startsWith("http://") || url.startsWith("https://") -> url
-                    url.startsWith("/") -> "https://raw.githubusercontent.com/$url"
-                    else -> base + url.removePrefix("./")
-                }
-            }
-            .distinct()
-            .take(8)
-            .toList()
+        val readme = readme(repo, force)
+        val tree = runCatching {
+            api.tree(repo.fullName, repo.defaultBranch, force)
+        }.getOrDefault(emptyList())
+        return MediaDiscovery.discover(repo, readme, tree)
     }
 
     suspend fun cacheSizeBytes(): Long = withContext(Dispatchers.IO) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -47,6 +48,7 @@ import com.fleur.store.ui.StoreViewModel
 import com.fleur.store.ui.components.AppRow
 import com.fleur.store.ui.components.EmptyState
 import com.fleur.store.ui.components.SectionHeader
+import com.fleur.store.ui.components.revealOnScroll
 
 private enum class SearchSort(val label: String) {
     Best("Best match"), Stars("Stars"), Recent("Recent"), Name("A–Z")
@@ -188,8 +190,8 @@ fun SearchScreen(
                 } else {
                     item { SectionHeader("All apps", "${results.size} in this store") }
                 }
-                items(results, key = { it.repo.id }) { app ->
-                    AppRow(app, onClick = { open(app) })
+                itemsIndexed(results, key = { _, app -> app.repo.id }) { index, app ->
+                    AppRow(app, onClick = { open(app) }, modifier = Modifier.revealOnScroll(index))
                 }
             }
         }

@@ -4,6 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -149,10 +156,23 @@ fun FleurNavHost(
             }
         },
     ) { padding ->
+        val animate = settings.animations
         NavHost(
             navController = navController,
             startDestination = "home",
             modifier = Modifier.fillMaxSize().padding(padding),
+            enterTransition = {
+                if (!animate) EnterTransition.None else fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 14 }
+            },
+            exitTransition = {
+                if (!animate) ExitTransition.None else fadeOut(tween(150))
+            },
+            popEnterTransition = {
+                if (!animate) EnterTransition.None else fadeIn(tween(220)) + slideInHorizontally(tween(260)) { -it / 14 }
+            },
+            popExitTransition = {
+                if (!animate) ExitTransition.None else fadeOut(tween(170)) + slideOutHorizontally(tween(220)) { it / 14 }
+            },
         ) {
             composable("home") {
                 HomeScreen(

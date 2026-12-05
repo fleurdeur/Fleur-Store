@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -48,6 +49,7 @@ import com.fleur.store.ui.components.AppIcon
 import com.fleur.store.ui.components.AppRow
 import com.fleur.store.ui.components.EmptyState
 import com.fleur.store.ui.components.SectionHeader
+import com.fleur.store.ui.components.revealOnScroll
 import com.fleur.store.ui.components.StatusPill
 
 private enum class LibraryTab(val label: String) {
@@ -150,7 +152,7 @@ fun LibraryScreen(
                                 }
                             }
                         }
-                        items(installedRecords, key = { it.repoFullName }) { record ->
+                        itemsIndexed(installedRecords, key = { _, record -> record.repoFullName }) { index, record ->
                             val app = apps[record.repoFullName]
                             val latest = app?.latestStable ?: app?.latestAny
                             val hasUpdate = latest != null && compareVersions(latest.tagName, record.versionName) > 0
@@ -162,13 +164,14 @@ fun LibraryScreen(
                                     if (app != null) onOpenApp(app.repo.owner, app.repo.name)
                                 },
                                 onOpen = { viewModel.openPackage(record.packageName) },
+                                modifier = Modifier.revealOnScroll(index),
                             )
                         }
                     }
                     if (recently.isNotEmpty()) {
                         item { SectionHeader("Recently viewed") }
-                        items(recently, key = { "recent-" + it.repo.id }) { app ->
-                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) })
+                        itemsIndexed(recently, key = { _, app -> "recent-" + app.repo.id }) { index, app ->
+                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) }, modifier = Modifier.revealOnScroll(index))
                         }
                     }
                 }
@@ -181,8 +184,8 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        items(favorites, key = { it.repo.id }) { app ->
-                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) })
+                        itemsIndexed(favorites, key = { _, app -> app.repo.id }) { index, app ->
+                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) }, modifier = Modifier.revealOnScroll(index))
                         }
                     }
                 }
@@ -195,8 +198,8 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        items(wishlist, key = { it.repo.id }) { app ->
-                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) })
+                        itemsIndexed(wishlist, key = { _, app -> app.repo.id }) { index, app ->
+                            AppRow(app, onClick = { onOpenApp(app.repo.owner, app.repo.name) }, modifier = Modifier.revealOnScroll(index))
                         }
                     }
                 }
@@ -209,10 +212,11 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        items(hidden, key = { it.repo.id }) { app ->
+                        itemsIndexed(hidden, key = { _, app -> app.repo.id }) { index, app ->
                             AppRow(
                                 app,
                                 onClick = { onOpenApp(app.repo.owner, app.repo.name) },
+                                modifier = Modifier.revealOnScroll(index),
                                 trailing = {
                                     TextButton(onClick = { viewModel.setHidden(app.repo.fullName, false) }) { Text("Unhide") }
                                 },
@@ -232,9 +236,10 @@ private fun InstalledLibraryRow(
     hasUpdate: Boolean,
     onClick: () -> Unit,
     onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (app != null) {

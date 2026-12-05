@@ -117,7 +117,8 @@
         <ul>
           <li>Apple App Store-inspired layout built with Jetpack Compose and Material 3</li>
           <li>Collapsing, tinted app header with accelerometer tilt</li>
-          <li>Scroll reveal and press animations, with a motion toggle</li>
+          <li>Scroll reveal, staggered card entrances and press animations, with a motion toggle</li>
+          <li>Automatic artwork discovery from README images and the repository source tree</li>
           <li>Dynamic colour on Android 12+, plus a pure-black AMOLED mode</li>
           <li>Light, dark and system themes</li>
           <li>RTL-aware layouts, scalable text and large touch targets</li>
@@ -167,7 +168,7 @@ Fleur Store opens on a quiet “Today” page: one featured app, then rows for n
 
 </div>
 
-1. Download `Fleur-Store-1.0.1-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
+1. Download `Fleur-Store-1.0.2-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
 2. Allow your browser to install unknown apps when Android asks.
 3. Open the APK, confirm the installer, and launch Fleur Store.
 
@@ -191,17 +192,30 @@ Fleur Store does not trust a download just because it came from GitHub.
 
 **Permissions used:** internet and network state; install packages (only for the installer hand-off); notifications (progress and update alerts); foreground service (data-sync downloads); wake lock (finishing a download). Fleur Store does not request storage, location, contacts or camera access.
 
-The optional GitHub token is encrypted with AES-GCM using a non-exportable key in the Android Keystore. Without a token, public catalogue browsing still works; starring is disabled and GitHub’s anonymous rate limit applies.
+The optional GitHub token is encrypted with AES-GCM using a non-exportable key in the Android Keystore. Without a token, public catalogue browsing still works from cache, but starring is disabled and GitHub’s anonymous limit applies.
 
-### Verify release 1.0.1
+### GitHub API budget
+
+GitHub allows **60 REST requests per hour per IP** without a token, and **5,000 per hour** with one. Fleur Store treats that as a budget rather than a challenge:
+
+- Before a burst the app reads `GET /rate_limit` (GitHub does not count this endpoint), then every REST request passes through a persisted governor. It keeps a reserve of five anonymous calls (forty with a token), so the store stops **before** GitHub has a chance to answer `403`.
+- Responses live in Room with ETags and TTLs: catalogue 15 minutes, releases 30 minutes, repository trees 24 hours, READMEs 12 hours and contributors 6 hours. A fresh cache entry never touches the network.
+- Artwork discovery is reused for the session and the tree is cached for a day, so pull-to-refresh does not re-fetch every icon.
+- README text and every image or APK download use `raw.githubusercontent.com` or the release asset host. Those transfers do not consume REST quota.
+- If GitHub still answers `403` or `429`, the app reads `X-RateLimit-Reset` / `Retry-After`, opens a cooldown and serves the cached catalogue instead of retrying in a loop.
+- Pull-to-refresh has a 20-second floor, so a shaky finger cannot empty an hourly budget.
+
+A [fine-grained token](https://github.com/settings/personal-access-tokens/new) with public read access is the honest way to get the 5,000-call bucket; it takes a minute to create and is stored only on the device. Anonymous quota is shared by every client on the same IP, so no app can promise zero rate limits when another app on that network spends the same bucket. Fleur Store guarantees that **it** will not spend past its own reserve, and falls back to cache when the bucket is resting.
+
+### Verify release 1.0.2
 
 ```text
-File:        Fleur-Store-1.0.1-universal.apk
-SHA-256:     06a60ee8f539323b02874e87b194c96f66f90239464c9f89d7fc3b30a1942a49
+File:        Fleur-Store-1.0.2-universal.apk
+SHA-256:     E8D215951B8BF22D7471703EAF8C5FC1B324963ED790D574999943452AFF66F7
 Certificate: 92:6E:2B:4F:73:9D:CE:EA:42:B0:E0:DC:13:75:82:BE:0B:BC:3B:0C:9C:03:6E:56:12:64:F4:91:E1:6A:B2:1A
 ```
 
-Check the digest with `sha256sum Fleur-Store-1.0.1-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
+Check the digest with `sha256sum Fleur-Store-1.0.2-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
 
 ---
 
@@ -256,7 +270,7 @@ Fleur Store is a single-activity Compose app with no server.
 
 1. The catalogue loads `GET /users/{username}/repos` with an `If-None-Match` header. A `304` reuses the Room-cached body; a `200` refreshes the cache.
 2. Each repository’s releases come from `GET /repos/{owner}/{repo}/releases`. APK assets are grouped by ABI from their filenames.
-3. Icons, feature images and screenshots are read from a `.store/` folder in each repository when present; otherwise a deterministic monogram is drawn locally.
+3. Artwork is discovered from the README (Markdown or HTML) and one recursive Git tree call. The resolver understands `docs/`, `assets/`, launcher mipmaps, `.store/`, GitHub blob URLs and relative paths, then ranks square icons, banners and phone screenshots. It rejects badges and README documentation images. When no usable square icon exists, a deterministic monogram is drawn locally instead of a stretched banner.
 4. Downloads use HTTP range requests into the app cache, keep the process alive through a foreground service and resume from the partial file where they stopped.
 5. Before Android installs anything, the file is hashed, parsed as a package, and compared with the installed signer.
 

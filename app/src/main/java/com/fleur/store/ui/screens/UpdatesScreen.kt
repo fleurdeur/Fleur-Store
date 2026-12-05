@@ -2,6 +2,7 @@ package com.fleur.store.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForwardIos
@@ -57,6 +59,7 @@ import com.fleur.store.ui.components.AppRow
 import com.fleur.store.ui.components.EmptyState
 import com.fleur.store.ui.components.MarkdownView
 import com.fleur.store.ui.components.SectionHeader
+import com.fleur.store.ui.components.revealOnScroll
 import com.fleur.store.ui.relativeTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,7 +129,8 @@ fun UpdatesScreen(
                         )
                     }
                 } else {
-                    items(updates, key = { it.app.repo.id }) { item ->
+                    itemsIndexed(updates, key = { _, item -> item.app.repo.id }) { index, item ->
+                        Box(Modifier.revealOnScroll(index)) {
                         UpdateCard(
                             item = item,
                             downloading = downloads[item.app.repo.fullName]?.status == DownloadStatus.Downloading,
@@ -140,6 +144,7 @@ fun UpdatesScreen(
                             onSkip = { viewModel.skipVersion(item.app.repo.fullName, item.release.tagName) },
                             onLink = onOpenUrl,
                         )
+                        }
                     }
                 }
                 if (library.installed.isNotEmpty()) {

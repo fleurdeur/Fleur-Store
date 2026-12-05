@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -844,7 +846,7 @@ private fun ScreenshotViewer(shots: List<String>, initialIndex: Int, onDismiss: 
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
             }
@@ -852,7 +854,7 @@ private fun ScreenshotViewer(shots: List<String>, initialIndex: Int, onDismiss: 
                 "${pagerState.currentPage + 1} / ${shots.size}",
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp),
             )
         }
     }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 5 December 2026
+
+- Kept onboarding and screenshot-viewer controls clear of the status and navigation bars.
+- Gave the install sheet safe-area padding when it expands.
+
 ## 1.0.0 — 5 December 2026
 
 First public release.

@@ -167,7 +167,7 @@ Fleur Store opens on a quiet “Today” page: one featured app, then rows for n
 
 </div>
 
-1. Download `Fleur-Store-1.0.0-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
+1. Download `Fleur-Store-1.0.1-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
 2. Allow your browser to install unknown apps when Android asks.
 3. Open the APK, confirm the installer, and launch Fleur Store.
 
@@ -193,15 +193,15 @@ Fleur Store does not trust a download just because it came from GitHub.
 
 The optional GitHub token is encrypted with AES-GCM using a non-exportable key in the Android Keystore. Without a token, public catalogue browsing still works; starring is disabled and GitHub’s anonymous rate limit applies.
 
-### Verify release 1.0.0
+### Verify release 1.0.1
 
 ```text
-File:        Fleur-Store-1.0.0-universal.apk
-SHA-256:     e59a554c5d7ac5520a76376c7e9c1eaff2594c33fff407593f242b983841ecaa
+File:        Fleur-Store-1.0.1-universal.apk
+SHA-256:     06a60ee8f539323b02874e87b194c96f66f90239464c9f89d7fc3b30a1942a49
 Certificate: 92:6E:2B:4F:73:9D:CE:EA:42:B0:E0:DC:13:75:82:BE:0B:BC:3B:0C:9C:03:6E:56:12:64:F4:91:E1:6A:B2:1A
 ```
 
-Check the digest with `sha256sum Fleur-Store-1.0.0-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
+Check the digest with `sha256sum Fleur-Store-1.0.1-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
 
 ---
 

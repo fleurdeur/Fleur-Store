@@ -98,7 +98,7 @@ class GitHubApi(
         val builder = Request.Builder()
             .url(url)
             .header("Accept", accept)
-            .header("User-Agent", "FleurStore/1.0.2 (Android)")
+            .header("User-Agent", "FleurStore/1.0.3 (Android)")
         if (isApi) {
             builder.header("X-GitHub-Api-Version", "2022-11-28")
             token?.let { builder.header("Authorization", "Bearer $it") }
@@ -208,7 +208,7 @@ class GitHubApi(
         val builder = Request.Builder()
             .url("https://api.github.com/rate_limit")
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "FleurStore/1.0.2 (Android)")
+            .header("User-Agent", "FleurStore/1.0.3 (Android)")
         token?.let { builder.header("Authorization", "Bearer $it") }
         runCatching {
             client.newCall(builder.build()).execute().use { response ->
@@ -308,7 +308,7 @@ class GitHubApi(
             .url("https://api.github.com/user/starred/$fullName")
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "FleurStore/1.0.2 (Android)")
+            .header("User-Agent", "FleurStore/1.0.3 (Android)")
             .method(if (starred) "PUT" else "DELETE", "".toRequestBody("application/json".toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
@@ -337,7 +337,7 @@ class GitHubApi(
                 .url("https://api.github.com/user/starred/$fullName")
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "FleurStore/1.0.2 (Android)")
+                .header("User-Agent", "FleurStore/1.0.3 (Android)")
                 .build()
             runCatching { client.newCall(request).execute().use { response ->
                 if (response.code == 403 || response.code == 429) {

@@ -309,7 +309,13 @@ fun DetailScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 36.dp),
+                    // Start below the status bar and collapsing app bar. The header
+                    // still scrolls underneath the transparent bar, but its title
+                    // and icon never collide with the system clock or signal icons.
+                    contentPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = 36.dp + padding.calculateBottomPadding(),
+                    ),
                 ) {
                     item {
                         Box(Modifier.revealOnScroll(0)) {

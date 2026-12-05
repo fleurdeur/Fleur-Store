@@ -168,7 +168,7 @@ Fleur Store opens on a quiet “Today” page: one featured app, then rows for n
 
 </div>
 
-1. Download `Fleur-Store-1.0.2-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
+1. Download `Fleur-Store-1.0.3-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
 2. Allow your browser to install unknown apps when Android asks.
 3. Open the APK, confirm the installer, and launch Fleur Store.
 
@@ -207,15 +207,15 @@ GitHub allows **60 REST requests per hour per IP** without a token, and **5,000 
 
 A [fine-grained token](https://github.com/settings/personal-access-tokens/new) with public read access is the honest way to get the 5,000-call bucket; it takes a minute to create and is stored only on the device. Anonymous quota is shared by every client on the same IP, so no app can promise zero rate limits when another app on that network spends the same bucket. Fleur Store guarantees that **it** will not spend past its own reserve, and falls back to cache when the bucket is resting.
 
-### Verify release 1.0.2
+### Verify release 1.0.3
 
 ```text
-File:        Fleur-Store-1.0.2-universal.apk
-SHA-256:     E8D215951B8BF22D7471703EAF8C5FC1B324963ED790D574999943452AFF66F7
+File:        Fleur-Store-1.0.3-universal.apk
+SHA-256:     02656E008B265D4FC388831A94854E064AD1BF97847899ABC4331455E967D9FE
 Certificate: 92:6E:2B:4F:73:9D:CE:EA:42:B0:E0:DC:13:75:82:BE:0B:BC:3B:0C:9C:03:6E:56:12:64:F4:91:E1:6A:B2:1A
 ```
 
-Check the digest with `sha256sum Fleur-Store-1.0.2-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
+Check the digest with `sha256sum Fleur-Store-1.0.3-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
 
 ---
 

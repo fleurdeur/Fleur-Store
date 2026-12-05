@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3 — 6 December 2026
+
+- Fixed the app-detail header drawing beneath the status bar and transparent top app bar. The hero now starts below both system insets and still scrolls underneath the bar.
+- Bumped the API user agent to 1.0.3.
+
 ## 1.0.2 — 6 December 2026
 
 - Icons are discovered automatically from README images and the repository tree (`docs/`, `assets/`, launcher mipmaps and `.store/`), with SVG support and a monogram only when nothing square exists.

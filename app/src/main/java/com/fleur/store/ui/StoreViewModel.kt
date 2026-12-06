@@ -87,12 +87,21 @@ class StoreViewModel(private val container: AppContainer) : ViewModel() {
         if (now - lastRefreshAt < 45_000L) return
         lastRefreshAt = now
         load(force = true)
+        loadAnnouncements(force = true)
     }
 
-    fun loadAnnouncements() {
-        viewModelScope.launch {
-            _announcements.value = runCatching { container.repository.announcements() }.getOrDefault(emptyList())
-        }
+    fun loadAnnouncements(force: Boolean = false) {
+        viewModelScope.launch { fetchAnnouncements(force) }
+    }
+
+    /**
+     * Pull-to-refresh and opening the screen must bypass the one-hour cache so
+     * a new post appears immediately. A failed fetch keeps the last good list
+     * instead of blanking the screen. Text and images stay outside REST quota.
+     */
+    suspend fun fetchAnnouncements(force: Boolean = false) {
+        val loaded = runCatching { container.repository.announcements(force) }.getOrNull() ?: return
+        _announcements.value = loaded
     }
 
     fun updates(

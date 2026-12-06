@@ -26,10 +26,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,8 +46,8 @@ import com.fleur.store.data.Announcement
 import com.fleur.store.ui.StoreViewModel
 import com.fleur.store.ui.components.EmptyState
 import com.fleur.store.ui.components.MarkdownView
-import com.fleur.store.ui.formatDate
 import com.fleur.store.ui.relativeTime
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +58,10 @@ fun AnnouncementsScreen(
     onOpenUrl: (String) -> Unit,
 ) {
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Bypass the one-hour cache on entry so a newly published post is visible.
+    LaunchedEffect(Unit) { viewModel.loadAnnouncements(force = true) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -64,8 +73,14 @@ fun AnnouncementsScreen(
         },
     ) { padding ->
         PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = { viewModel.loadAnnouncements() },
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    viewModel.fetchAnnouncements(force = true)
+                    refreshing = false
+                }
+            },
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             LazyColumn(
@@ -149,13 +164,19 @@ private fun AnnouncementCard(
                     }
                 }
             }
-            if (announcement.link != null) {
-                Text(
-                    formatDate(announcement.publishedAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            announcement.link?.let { link ->
+                TextButton(
+                    onClick = { onOpenUrl(link) },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text("Read more")
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
     }

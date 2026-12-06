@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5 — 7 December 2026
+
+- Added the live announcements feed in [`fleurdeur/store-announcements`](https://github.com/fleurdeur/store-announcements). The Home banner, megaphone badge and full Markdown list now have a public source that can be updated without shipping an app build.
+- Opening Announcements or pulling to refresh now bypasses the one-hour cache, so a new post appears immediately. A failed refresh keeps the last good list instead of blanking the screen.
+- Announcement `link` values now render as a working “Read more” button; previously they only caused a stray date to be drawn.
+- The Home banner previews announcement text without raw Markdown punctuation, so bold markers and link syntax no longer leak into the two-line banner.
+- Bumped the API user agent to 1.0.5.
+
 ## 1.0.4 — 7 December 2026
 
 - Rewrote the Markdown renderer around GitHub-flavoured Markdown: tables (with alignment, escaping and horizontal scroll), task lists, nested lists and quotes, fenced code with a language label, alerts, collapsible `<details>`, `<picture>`/`<img>` artwork, centred `<p>`/`<table>` blocks, entities, emoji shortcodes, reference links and autolinks.

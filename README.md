@@ -168,7 +168,7 @@ Fleur Store opens on a quiet “Today” page: one featured app, then rows for n
 
 </div>
 
-1. Download `Fleur-Store-1.0.4-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
+1. Download `Fleur-Store-1.0.5-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
 2. Allow your browser to install unknown apps when Android asks.
 3. Open the APK, confirm the installer, and launch Fleur Store.
 
@@ -210,15 +210,41 @@ GitHub allows **60 REST requests per hour per IP** without a token, and **5,000 
 
 A [fine-grained token](https://github.com/settings/personal-access-tokens/new) with public read access is the honest way to get the 5,000-call bucket; it takes a minute to create and is stored only on the device. Anonymous quota is shared by every client on the same IP, so no app can promise zero rate limits when another app on that network spends the same bucket. Fleur Store guarantees that **it** will not spend past its own reserve, and falls back to cache when the bucket is resting.
 
-### Verify release 1.0.3
+### Announcements
+
+News lives in the public [`fleurdeur/store-announcements`](https://github.com/fleurdeur/store-announcements) repository, in `announcements.json` on `main`. The app reads it directly; text and JSON transfers stay outside the GitHub REST quota.
+
+Edit that file and push. The Home banner uses the first pinned/highest-`sequence` post; the megaphone opens the full list. Opening the screen or pulling to refresh bypasses the one-hour cache, so a new post appears immediately.
+
+```json
+[
+  {
+    "id": "unique-id",
+    "title": "Release news",
+    "body": "Markdown body. Start with plain text so the Home banner reads cleanly.",
+    "severity": "info",
+    "type": "release",
+    "publishedAt": "2026-12-06T01:41:06Z",
+    "expiresAt": "2027-01-06T01:41:06Z",
+    "pinned": true,
+    "repo": "fleurdeur/Fleur-Store",
+    "link": "https://github.com/fleurdeur/Fleur-Store/releases/latest",
+    "sequence": 2
+  }
+]
+```
+
+`severity` is `info`, `success`, `warning` or `critical`. `repo` adds an in-app chip; `link` adds a “Read more” button. Expired posts are filtered out.
+
+### Verify release 1.0.5
 
 ```text
-File:        Fleur-Store-1.0.3-universal.apk
-SHA-256:     02656E008B265D4FC388831A94854E064AD1BF97847899ABC4331455E967D9FE
+File:        Fleur-Store-1.0.5-universal.apk
+SHA-256:     9A30829B7C2517D1793DA1BBCF2C88A832C4176CF93373E0B095524CD7845895
 Certificate: 92:6E:2B:4F:73:9D:CE:EA:42:B0:E0:DC:13:75:82:BE:0B:BC:3B:0C:9C:03:6E:56:12:64:F4:91:E1:6A:B2:1A
 ```
 
-Check the digest with `sha256sum Fleur-Store-1.0.3-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
+Check the digest with `sha256sum Fleur-Store-1.0.5-universal.apk` (or `Get-FileHash` on Windows), and the signer with `apksigner verify --print-certs`.
 
 ---
 

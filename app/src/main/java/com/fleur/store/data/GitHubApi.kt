@@ -555,7 +555,7 @@ class GitHubApi(
 
     companion object {
         private const val MINUTE = 60_000L
-        private const val USER_AGENT = "FleurStore/1.0.4 (Android)"
+        private const val USER_AGENT = "FleurStore/1.0.5 (Android)"
         // Read-heavy data is immutable enough that fresh cache is almost always
         // better than a round trip. Release and tree changes are revalidated by
         // the update worker and by explicit pull-to-refresh.

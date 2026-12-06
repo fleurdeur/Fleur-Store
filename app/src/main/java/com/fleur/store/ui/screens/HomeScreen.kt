@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -321,6 +322,19 @@ private fun AppCarousel(apps: List<StoreApp>, onOpenApp: (String, String) -> Uni
     }
 }
 
+/**
+ * The Home banner is a two-line preview, not a Markdown surface. Strip the
+ * syntax so `**bold**` and links do not show their source characters.
+ */
+private fun announcementPreview(markdown: String): String = markdown
+    .replace(Regex("""!\[[^\]]*]\([^)]*\)"""), "")
+    .replace(Regex("""\[([^\]]+)]\([^)]*\)""")) { it.groupValues[1] }
+    .replace(Regex("""<[^>]+>"""), "")
+    .replace(Regex("""[#>*_`~]"""), "")
+    .replace(Regex("""(?m)^\s*[-+]\s+"""), "")
+    .replace(Regex("""\s+"""), " ")
+    .trim()
+
 @Composable
 private fun AnnouncementBanner(announcement: Announcement, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
@@ -338,8 +352,9 @@ private fun AnnouncementBanner(announcement: Announcement, onClick: () -> Unit, 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(announcement.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val preview = remember(announcement.body) { announcementPreview(announcement.body) }
                 Text(
-                    announcement.body,
+                    preview,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

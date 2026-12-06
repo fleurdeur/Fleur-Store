@@ -24,7 +24,12 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             return Result.success()
         }
         var updates = 0
+        var checked = 0
+        val rate = runCatching { container.repository.rateStatus() }.getOrNull()
+        val allowance = if (rate == null) 0 else if (rate.authenticated) installed.size else (rate.remaining - 10).coerceAtLeast(0)
         installed.forEach { (fullName, record) ->
+            if (checked >= allowance) return@forEach
+            checked++
             runCatching {
                 val releases = container.repository.releases(fullName, force = true)
                 val latest = releases
@@ -36,6 +41,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 if (latest.tagName != skipped && compareVersions(latest.tagName, record.versionName) > 0) updates++
             }
         }
+        if (checked == 0) return Result.success()
         container.library.setPendingUpdateCount(updates)
         UpdatesWidgetProvider.refresh(applicationContext, updates)
         FleurNotifications.notifyUpdates(applicationContext, updates)

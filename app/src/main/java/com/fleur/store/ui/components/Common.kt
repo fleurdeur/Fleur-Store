@@ -3,6 +3,7 @@ package com.fleur.store.ui.components
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -84,12 +88,19 @@ fun MonogramIcon(app: StoreApp, size: Dp, corner: Dp = size * 0.24f) {
 
 @Composable
 fun AppIcon(app: StoreApp, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size)) {
+    val motion = LocalMotionEnabled.current
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val iconScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.9f,
+        animationSpec = tween(if (motion) 300 else 0),
+        label = "iconScale",
+    )
+    Box(modifier.size(size).graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
         MonogramIcon(app, size)
         val url = app.iconUrl
         if (!url.isNullOrBlank()) {
             var loaded by remember(url) { mutableStateOf(false) }
-            val motion = LocalMotionEnabled.current
             val alpha by animateFloatAsState(
                 if (loaded) 1f else 0f,
                 tween(if (motion) 320 else 0),
@@ -112,11 +123,16 @@ fun AppIcon(app: StoreApp, size: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 fun FleurLogo(modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
+    val animated = if (LocalMotionEnabled.current) {
+        modifier.softSway(degrees = 3.5f, periodMs = 4_600).softFloat(amplitude = 1.5.dp, periodMs = 5_400)
+    } else {
+        modifier
+    }
     Icon(
         imageVector = Icons.Rounded.LocalFlorist,
         contentDescription = "Fleur Store",
         tint = tint,
-        modifier = modifier,
+        modifier = animated,
     )
 }
 
@@ -141,7 +157,7 @@ fun LanguageBadge(language: String?, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             LanguageDot(language)
-            Text(language ?: "Code", style = MaterialTheme.typography.labelMedium)
+            Text(language ?: "Code", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -164,6 +180,26 @@ fun DownloadMeta(downloads: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** A short count-up that only runs while decorative motion is enabled. */
+@Composable
+fun AnimatedCount(
+    value: Int,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (!LocalMotionEnabled.current) {
+        Text(formatCount(value), style = style, color = color, modifier = modifier)
+        return
+    }
+    val animated by animateIntAsState(
+        targetValue = value,
+        animationSpec = tween(650),
+        label = "count",
+    )
+    Text(formatCount(animated), style = style, color = color, modifier = modifier)
+}
+
 @Composable
 fun SectionHeader(title: String, subtitle: String? = null, action: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
     Row(
@@ -171,7 +207,7 @@ fun SectionHeader(title: String, subtitle: String? = null, action: (@Composable 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -182,16 +218,22 @@ fun SectionHeader(title: String, subtitle: String? = null, action: (@Composable 
 
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier, shape: RoundedCornerShape = RoundedCornerShape(18.dp)) {
+    if (!LocalMotionEnabled.current) {
+        Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val alpha by transition.animateFloat(
-        0.35f, 0.7f,
-        infiniteRepeatable(tween(900), RepeatMode.Reverse),
+    val pulse = transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.78f,
+        animationSpec = infiniteRepeatable(tween(1_200), RepeatMode.Reverse),
         label = "shimmerAlpha",
     )
     Box(
         modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)),
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .graphicsLayer { alpha = pulse.value },
     )
 }
 

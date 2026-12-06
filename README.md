@@ -72,7 +72,7 @@
           <li>Large icon, tagline, latest version and release date</li>
           <li>Screenshot carousel with a full-screen viewer</li>
           <li>What’s New and expandable version history</li>
-          <li>Full README rendered as Markdown</li>
+          <li>Full README rendered as GitHub-flavoured Markdown: tables, task lists, alerts, fenced code, collapsible sections, emoji and relative images</li>
           <li>Size, language, licence, ABIs, downloads, stars and source rows</li>
           <li>Related apps, share sheet and one-tap issue reporting</li>
           <li>Star the repository from the app when a token is connected</li>
@@ -117,7 +117,7 @@
         <ul>
           <li>Apple App Store-inspired layout built with Jetpack Compose and Material 3</li>
           <li>Collapsing, tinted app header with accelerometer tilt</li>
-          <li>Scroll reveal, staggered card entrances and press animations, with a motion toggle</li>
+          <li>Procedural motion: a floating logo, spring-settled icons, counting statistics, a springing tab bar and README blocks that fade in, all driven in the draw phase and switchable in Settings</li>
           <li>Automatic artwork discovery from README images and the repository source tree</li>
           <li>Dynamic colour on Android 12+, plus a pure-black AMOLED mode</li>
           <li>Light, dark and system themes</li>
@@ -168,7 +168,7 @@ Fleur Store opens on a quiet “Today” page: one featured app, then rows for n
 
 </div>
 
-1. Download `Fleur-Store-1.0.3-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
+1. Download `Fleur-Store-1.0.4-universal.apk` from the [latest release](https://github.com/fleurdeur/Fleur-Store/releases/latest).
 2. Allow your browser to install unknown apps when Android asks.
 3. Open the APK, confirm the installer, and launch Fleur Store.
 
@@ -202,8 +202,11 @@ GitHub allows **60 REST requests per hour per IP** without a token, and **5,000 
 - Responses live in Room with ETags and TTLs: catalogue 15 minutes, releases 30 minutes, repository trees 24 hours, READMEs 12 hours and contributors 6 hours. A fresh cache entry never touches the network.
 - Artwork discovery is reused for the session and the tree is cached for a day, so pull-to-refresh does not re-fetch every icon.
 - README text and every image or APK download use `raw.githubusercontent.com` or the release asset host. Those transfers do not consume REST quota.
-- If GitHub still answers `403` or `429`, the app reads `X-RateLimit-Reset` / `Retry-After`, opens a cooldown and serves the cached catalogue instead of retrying in a loop.
-- Pull-to-refresh has a 20-second floor, so a shaky finger cannot empty an hourly budget.
+- Identical requests are coalesced atomically, so Home, an app page and the update worker cannot ask for the same release twice.
+- A rejected token is detected once and retried anonymously everywhere, including the budget check, instead of burning calls in a retry loop.
+- If GitHub still answers `403` or `429`, the app reads `X-RateLimit-Reset` / `Retry-After`. A primary-limit cooldown lasts until the window resets; a secondary burst warning only pauses for the advertised seconds and then paces requests four times slower for five more minutes, so the app never goes dark for an hour after a short abuse pause.
+- Release lists are requested only while budget allows; apps whose release list was skipped stay visible and load their version when opened.
+- Pull-to-refresh has a 45-second floor, and request starts are spaced (350 ms with a token, 1.2 s anonymously), so a shaky finger or a cold start cannot empty an hourly budget.
 
 A [fine-grained token](https://github.com/settings/personal-access-tokens/new) with public read access is the honest way to get the 5,000-call bucket; it takes a minute to create and is stored only on the device. Anonymous quota is shared by every client on the same IP, so no app can promise zero rate limits when another app on that network spends the same bucket. Fleur Store guarantees that **it** will not spend past its own reserve, and falls back to cache when the bucket is resting.
 
@@ -270,7 +273,7 @@ Fleur Store is a single-activity Compose app with no server.
 
 1. The catalogue loads `GET /users/{username}/repos` with an `If-None-Match` header. A `304` reuses the Room-cached body; a `200` refreshes the cache.
 2. Each repository’s releases come from `GET /repos/{owner}/{repo}/releases`. APK assets are grouped by ABI from their filenames.
-3. Artwork is discovered from the README (Markdown or HTML) and one recursive Git tree call. The resolver understands `docs/`, `assets/`, launcher mipmaps, `.store/`, GitHub blob URLs and relative paths, then ranks square icons, banners and phone screenshots. It rejects badges and README documentation images. When no usable square icon exists, a deterministic monogram is drawn locally instead of a stretched banner.
+3. Artwork is discovered from the README (Markdown or HTML); an app page adds one recursive tree call, while the home grid reads only README artwork. The resolver understands `docs/`, `assets/`, launcher mipmaps, `.store/`, GitHub blob URLs and relative paths, then ranks square icons, banners and phone screenshots. It rejects badges and README documentation images. When no usable square icon exists, a deterministic monogram is drawn locally instead of a stretched banner.
 4. Downloads use HTTP range requests into the app cache, keep the process alive through a foreground service and resume from the partial file where they stopped.
 5. Before Android installs anything, the file is hashed, parsed as a package, and compared with the installed signer.
 

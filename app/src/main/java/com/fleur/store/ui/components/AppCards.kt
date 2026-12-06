@@ -20,9 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -124,7 +125,7 @@ fun AppRow(app: StoreApp, onClick: () -> Unit, modifier: Modifier = Modifier, tr
         }
         Spacer(Modifier.width(10.dp))
         if (trailing != null) trailing() else Icon(
-            Icons.Rounded.ArrowForwardIos,
+            Icons.AutoMirrored.Rounded.ArrowForwardIos,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
@@ -204,6 +205,19 @@ fun FeaturedHero(app: StoreApp, onClick: () -> Unit, modifier: Modifier = Modifi
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.8f))
+                        Spacer(Modifier.width(4.dp))
+                        AnimatedCount(app.repo.stars, MaterialTheme.typography.labelMedium, Color.White.copy(alpha = 0.9f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.8f))
+                        Spacer(Modifier.width(4.dp))
+                        AnimatedCount(app.downloadCount, MaterialTheme.typography.labelMedium, Color.White.copy(alpha = 0.9f))
+                    }
+                }
             }
         }
     }

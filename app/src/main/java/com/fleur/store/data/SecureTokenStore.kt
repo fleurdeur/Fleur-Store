@@ -39,7 +39,10 @@ class SecureTokenStore(context: Context) {
         prefs.edit().remove("github_token").apply()
     }
 
-    fun hasToken(): Boolean = !prefs.getString("github_token", null).isNullOrBlank()
+    /** Presence only; use [hasToken] when it matters that decryption works. */
+    fun hasStoredToken(): Boolean = !prefs.getString("github_token", null).isNullOrBlank()
+
+    fun hasToken(): Boolean = token()?.isNotBlank() == true
 
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

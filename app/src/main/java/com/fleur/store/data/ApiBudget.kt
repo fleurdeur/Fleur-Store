@@ -1,6 +1,15 @@
 package com.fleur.store.data
 
 import android.content.Context
+import android.content.SharedPreferences
+
+data class BudgetSnapshot(
+    val remaining: Int?,
+    val resetAt: Long,
+    val blockedUntil: Long,
+    val limit: Int,
+    val authenticated: Boolean,
+)
 
 /**
  * Tracks the GitHub REST quota reported by response headers and persists it across
@@ -10,30 +19,41 @@ import android.content.Context
  * GitHub only reports a header after a request is made, so this is a guard rail,
  * not a way to create quota. A token raises the bucket to 5,000 requests/hour.
  */
-class ApiBudget(context: Context) {
-    private val prefs = context.getSharedPreferences("fleur_api_budget", Context.MODE_PRIVATE)
+class ApiBudget(
+    private val prefs: SharedPreferences,
+    private val clock: () -> Long,
+) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences("fleur_api_budget", Context.MODE_PRIVATE),
+        { System.currentTimeMillis() / 1000L },
+    )
+
     private val lock = Any()
 
     private var remaining: Int? = prefs.getInt(KEY_REMAINING, UNKNOWN).takeIf { it >= 0 }
     private var resetAt: Long = prefs.getLong(KEY_RESET, 0L)
     private var blockedUntil: Long = prefs.getLong(KEY_BLOCKED, 0L)
     private var lastAuthenticated: Boolean = prefs.getBoolean(KEY_AUTHENTICATED, false)
+    private var serverLimit: Int = prefs.getInt(KEY_LIMIT, 0)
 
     fun spend(authenticated: Boolean): Boolean = synchronized(lock) {
         val now = nowSeconds()
         rolloverLocked(now)
         if (now < blockedUntil) return@synchronized false
-        if (!allowedLocked(authenticated)) return@synchronized false
+        val effective = effectiveAuth(authenticated)
+        if (!allowedLocked(effective)) return@synchronized false
         remaining = when {
-            remaining == null -> if (authenticated) 4_999 else 59
+            remaining == null -> if (effective) 4_999 else 59
             else -> ((remaining ?: 0) - 1).coerceAtLeast(0)
         }
-        lastAuthenticated = authenticated
+        lastAuthenticated = effective
         persistLocked()
         true
     }
 
-    fun observe(remaining: Int?, reset: Long, authenticated: Boolean) = synchronized(lock) {
+    fun observe(remaining: Int?, reset: Long, authenticated: Boolean, limit: Int = 0) = synchronized(lock) {
+        if (limit > 0) serverLimit = limit
+        val effective = effectiveAuth(authenticated)
         val now = nowSeconds()
         // A persisted window can end before this response arrives. Clear it first,
         // then trust the headers from the request that just completed.
@@ -46,7 +66,7 @@ class ApiBudget(context: Context) {
         if (remaining != null) {
             this.remaining = remaining.coerceAtLeast(0)
         } else if (this.remaining == null) {
-            this.remaining = if (authenticated) 4_999 else 59
+            this.remaining = if (effective) 4_999 else 59
         }
         // GitHub normally sends X-RateLimit-Reset. If it ever omits it while the
         // bucket is empty, avoid believing the bucket is empty forever.
@@ -54,7 +74,7 @@ class ApiBudget(context: Context) {
             resetAt = now + 3_600L
             blockedUntil = resetAt
         }
-        lastAuthenticated = authenticated
+        lastAuthenticated = effective
         persistLocked()
     }
 
@@ -81,6 +101,26 @@ class ApiBudget(context: Context) {
 
     fun blockedUntil(): Long = synchronized(lock) { blockedUntil }
 
+    /** 60 for anonymous, 5,000 for a real token. Zero means not learned yet. */
+    fun serverLimit(): Int = synchronized(lock) { serverLimit }
+
+    fun isAuthenticated(): Boolean = synchronized(lock) { lastAuthenticated }
+
+    fun snapshot(): BudgetSnapshot = synchronized(lock) {
+        rolloverLocked(nowSeconds())
+        BudgetSnapshot(
+            remaining = remaining,
+            resetAt = resetAt,
+            blockedUntil = blockedUntil,
+            limit = serverLimit,
+            authenticated = lastAuthenticated,
+        )
+    }
+
+    /** A token that GitHub still reports as a 60-call anonymous bucket is not usable. */
+    private fun effectiveAuth(tokenPresent: Boolean): Boolean =
+        tokenPresent && (serverLimit <= 0 || serverLimit > 60)
+
     private fun allowedLocked(authenticated: Boolean): Boolean {
         if (authenticated != lastAuthenticated) {
             // A token and an anonymous session use separate GitHub buckets.
@@ -90,6 +130,8 @@ class ApiBudget(context: Context) {
         val rem = remaining ?: return true
         return rem > reserve(authenticated)
     }
+
+    private fun nowSeconds(): Long = clock()
 
     private fun rolloverLocked(now: Long) {
         if (resetAt > 0 && now >= resetAt) {
@@ -106,6 +148,7 @@ class ApiBudget(context: Context) {
             .putLong(KEY_RESET, resetAt)
             .putLong(KEY_BLOCKED, blockedUntil)
             .putBoolean(KEY_AUTHENTICATED, lastAuthenticated)
+            .putInt(KEY_LIMIT, serverLimit)
             .apply()
     }
 
@@ -114,11 +157,11 @@ class ApiBudget(context: Context) {
         private const val KEY_RESET = "reset"
         private const val KEY_BLOCKED = "blocked"
         private const val KEY_AUTHENTICATED = "authenticated"
+        private const val KEY_LIMIT = "server_limit"
         private const val UNKNOWN = -1
 
         /** Keep enough calls for starring, details or a final refresh. */
         private fun reserve(authenticated: Boolean): Int = if (authenticated) 40 else 5
 
-        private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
     }
 }

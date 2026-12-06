@@ -1,6 +1,16 @@
 package com.fleur.store.data
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -29,6 +39,14 @@ data class ApiResponse(
     val rateReset: Long? = null,
 )
 
+data class RateSnapshot(
+    val limit: Int,
+    val remaining: Int,
+    val resetAt: Long,
+    val authenticated: Boolean,
+    val tokenPresent: Boolean,
+)
+
 /**
  * GitHub REST client with a long-lived, conditional-request cache backed by Room.
  *
@@ -47,14 +65,66 @@ class GitHubApi(
         .callTimeout(60, TimeUnit.SECONDS)
         .build()
 
+    // GitHub's secondary limit is triggered by bursts, not just the hourly
+    // counter. Two in-flight requests plus a small global gap keep the app far
+    // below the documented guidance while still feeling responsive.
+    private val apiGate = Semaphore(2)
+    private val paceLock = Mutex()
+    private var nextRequestAt = 0L
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, Deferred<ApiResponse>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncLock = Mutex()
+    private var lastSyncAt = 0L
+    @Volatile private var tokenRejected = false
+    @Volatile private var lastTokenSeen: String? = null
+@Volatile private var secondaryUntil = 0L
+
+    fun isTokenRejected(): Boolean = tokenRejected
+
+    fun isThrottled(): Boolean = System.currentTimeMillis() < budget.blockedUntil()
+
+    /** True while GitHub has asked this client to slow down after a burst. */
+    fun isSecondaryLimited(): Boolean = System.currentTimeMillis() < secondaryUntil
+
     suspend fun get(
         url: String,
         accept: String = "application/vnd.github+json",
         force: Boolean = false,
         ttlMs: Long? = null,
     ): ApiResponse = withContext(Dispatchers.IO) {
+        // Coalesce identical requests. Home, detail and the update worker can ask
+        // for the same release/README at the same time; that must cost one call.
+        val key = url + "|" + accept + "|" + force + "|" + (ttlMs ?: 0L)
+        // create lazily and publish atomically, otherwise two coroutines can
+        // both see an empty map and send the same request twice.
+        val job = scope.async(start = CoroutineStart.LAZY) { fetch(url, accept, force, ttlMs) }
+        val existing = inFlight.putIfAbsent(key, job)
+        if (existing != null) {
+            job.cancel()
+            return@withContext existing.await()
+        }
+        job.start()
+        try {
+            job.await()
+        } finally {
+            inFlight.remove(key, job)
+        }
+    }
+
+    private suspend fun fetch(
+        url: String,
+        accept: String = "application/vnd.github+json",
+        force: Boolean = false,
+        ttlMs: Long? = null,
+        allowToken: Boolean = true,
+    ): ApiResponse = withContext(Dispatchers.IO) {
         val cached = cacheDao.get(url)
-        val token = tokenProvider()?.trim()?.takeUnless { it.isBlank() }
+        val rawToken = tokenProvider()?.trim()?.takeUnless { it.isBlank() }
+        if (rawToken != lastTokenSeen) {
+            lastTokenSeen = rawToken
+            tokenRejected = false
+        }
+        val token = rawToken?.takeIf { allowToken && !tokenRejected }
         val authenticated = token != null
         val isApi = url.startsWith("https://api.github.com/")
         val maxAge = ttlMs ?: ttlFor(url)
@@ -98,7 +168,7 @@ class GitHubApi(
         val builder = Request.Builder()
             .url(url)
             .header("Accept", accept)
-            .header("User-Agent", "FleurStore/1.0.3 (Android)")
+            .header("User-Agent", "FleurStore/1.0.4 (Android)")
         if (isApi) {
             builder.header("X-GitHub-Api-Version", "2022-11-28")
             token?.let { builder.header("Authorization", "Bearer $it") }
@@ -106,12 +176,25 @@ class GitHubApi(
         if (!force && cached?.etag != null) builder.header("If-None-Match", cached.etag)
 
         try {
-            client.newCall(builder.build()).execute().use { response ->
+            val request = builder.build()
+            val response = if (isApi) {
+                apiGate.withPermit {
+                    // If GitHub still reports the anonymous bucket, slow down even
+                    // though a token exists. That usually means it was rejected or
+                    // lacks access, and bursting would only make it worse.
+                    pace(authenticated && budget.serverLimit() != 60)
+                    client.newCall(request).execute()
+                }
+            } else {
+                client.newCall(request).execute()
+            }
+            response.use { response ->
                 val remaining = response.header("X-RateLimit-Remaining")?.toIntOrNull()
                 val reset = response.header("X-RateLimit-Reset")?.toLongOrNull() ?: 0L
                 val retryAfter = response.header("Retry-After")?.toLongOrNull()
                 val etag = response.header("ETag")
-                if (isApi) budget.observe(remaining, reset, authenticated)
+                val limit = response.header("X-RateLimit-Limit")?.toIntOrNull() ?: 0
+                if (isApi) budget.observe(remaining, reset, authenticated, limit)
 
                 when {
                     response.code == 304 && cached == null -> {
@@ -144,11 +227,37 @@ class GitHubApi(
                         rateReset = reset,
                     )
 
+                    response.code == 401 -> {
+                        tokenRejected = true
+                        if (allowToken && rawToken != null) {
+                            // Fall back once to an anonymous request so a revoked
+                            // token does not turn the whole store into an error.
+                            return@withContext fetch(url, accept, true, maxAge, allowToken = false)
+                        }
+                        throw ApiException(
+                            "GitHub rejected the saved token. Re-enter it in Settings; Fleur Store is using anonymous requests until then.",
+                            401,
+                            reset,
+                        )
+                    }
+
                     response.code == 403 || response.code == 429 -> {
-                        val limited = response.code == 429 || remaining == 0 || retryAfter != null
-                        if (limited) {
-                            val wait = retryAfter ?: ((reset - System.currentTimeMillis() / 1000L).coerceAtLeast(60L))
+                        val errorBody = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                        val secondary = response.code == 403 &&
+                            (remaining == null || remaining > 0) &&
+                            (retryAfter != null ||
+                                errorBody.contains("secondary", ignoreCase = true) ||
+                                errorBody.contains("abuse", ignoreCase = true))
+                        val primary = !secondary && (remaining == 0 || response.code == 429)
+                        if (secondary || primary) {
+                            // A secondary block is measured in seconds. Using the
+                            // primary window reset here would keep the app offline
+                            // for up to an hour after a short abuse cooldown.
+                            val wait = retryAfter ?: if (secondary) 60L else {
+                                (reset - System.currentTimeMillis() / 1000L).coerceAtLeast(60L)
+                            }
                             if (isApi) budget.block(wait, remaining, reset)
+                            if (secondary) secondaryUntil = System.currentTimeMillis() + (wait + 300L) * 1000L
                             cached?.let {
                                 return@use ApiResponse(
                                     body = it.body,
@@ -161,7 +270,11 @@ class GitHubApi(
                                 )
                             }
                             throw ApiException(
-                                "GitHub is throttling requests. Fleur Store will retry after the limit resets.",
+                                if (secondary) {
+                                    "GitHub briefly paused burst requests. Fleur Store is spacing calls more gently and will retry in about " + wait + " seconds."
+                                } else {
+                                    "GitHub's hourly API budget is used up. Fleur Store is showing cached data until the window resets."
+                                },
                                 response.code,
                                 reset,
                             )
@@ -169,7 +282,7 @@ class GitHubApi(
                         cached?.let {
                             ApiResponse(it.body, it.etag, response.code, fromCache = true, rateRemaining = remaining, rateReset = reset)
                         } ?: throw ApiException(
-                            if (response.code == 401) "GitHub rejected the token. Check it in Settings." else "GitHub returned ${response.code}.",
+                            "GitHub returned " + response.code + ".",
                             response.code,
                             reset,
                         )
@@ -177,7 +290,7 @@ class GitHubApi(
 
                     else -> cached?.let {
                         ApiResponse(it.body, it.etag, 200, fromCache = true, rateRemaining = remaining, rateReset = reset)
-                    } ?: throw ApiException("GitHub returned ${response.code}.", response.code, reset)
+                    } ?: throw ApiException("GitHub returned " + response.code + ".", response.code, reset)
                 }
             }
         } catch (e: ApiException) {
@@ -202,25 +315,86 @@ class GitHubApi(
      * before a burst replaces guesswork with GitHub's real remaining count, which
      * closes the gap where another client on the same IP spent part of the bucket.
      */
-    suspend fun syncBudget() = withContext(Dispatchers.IO) {
-        val token = tokenProvider()?.trim()?.takeUnless { it.isBlank() }
+    suspend fun syncBudget(force: Boolean = false): RateSnapshot? = withContext(Dispatchers.IO) {
+        val rawToken = tokenProvider()?.trim()?.takeUnless { it.isBlank() }
+        if (rawToken != lastTokenSeen) {
+            lastTokenSeen = rawToken
+            tokenRejected = false
+        }
+        val token = rawToken?.takeIf { !tokenRejected }
         val authenticated = token != null
-        val builder = Request.Builder()
-            .url("https://api.github.com/rate_limit")
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "FleurStore/1.0.3 (Android)")
-        token?.let { builder.header("Authorization", "Bearer $it") }
-        runCatching {
-            client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) return@use
-                val core = JSONObject(response.body?.string().orEmpty())
-                    .optJSONObject("resources")
-                    ?.optJSONObject("core")
-                    ?: return@use
-                val remaining = core.optInt("remaining", -1).takeIf { it >= 0 } ?: return@use
-                budget.observe(remaining, core.optLong("reset", 0L), authenticated)
+        if (!force && System.currentTimeMillis() < budget.blockedUntil()) {
+            return@withContext budgetRate(authenticated)
+        }
+        syncLock.withLock {
+            if (!force && System.currentTimeMillis() - lastSyncAt < 15_000L) {
+                return@withLock budgetRate(authenticated)
+            }
+            val builder = Request.Builder()
+                .url("https://api.github.com/rate_limit")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", USER_AGENT)
+            token?.let { builder.header("Authorization", "Bearer " + it) }
+            val fresh = runCatching {
+                var effectiveAuth = authenticated
+                var response = apiGate.withPermit {
+                    pace(authenticated && budget.serverLimit() != 60)
+                    client.newCall(builder.build()).execute()
+                }
+                if (response.code == 401 && authenticated) {
+                    tokenRejected = true
+                    effectiveAuth = false
+                    response.close()
+                    val anonymous = builder.removeHeader("Authorization").build()
+                    response = apiGate.withPermit {
+                        pace(false)
+                        client.newCall(anonymous).execute()
+                    }
+                }
+                response.use { result ->
+                    if (!result.isSuccessful) return@use null
+                    val core = JSONObject(result.body?.string().orEmpty())
+                        .optJSONObject("resources")
+                        ?.optJSONObject("core")
+                        ?: return@use null
+                    val remaining = core.optInt("remaining", -1)
+                    if (remaining < 0) return@use null
+                    val limit = core.optInt("limit", 0)
+                    val reset = core.optLong("reset", 0L)
+                    budget.observe(remaining, reset, effectiveAuth, limit)
+                    RateSnapshot(limit, remaining, reset, budget.isAuthenticated(), effectiveAuth)
+                }
+            }.getOrNull()
+            if (fresh != null) {
+                lastSyncAt = System.currentTimeMillis()
+                fresh
+            } else {
+                budgetRate(authenticated)
             }
         }
+    }
+
+    private fun budgetRate(tokenPresent: Boolean): RateSnapshot {
+        val snapshot = budget.snapshot()
+        return RateSnapshot(
+            limit = snapshot.limit,
+            remaining = snapshot.remaining ?: 0,
+            resetAt = snapshot.resetAt,
+            authenticated = snapshot.authenticated,
+            tokenPresent = tokenPresent,
+        )
+    }
+
+    /** Serialize the start of API calls and leave a gap between them. */
+    private suspend fun pace(authenticated: Boolean) = paceLock.withLock {
+        val now = System.currentTimeMillis()
+        val wait = nextRequestAt - now
+        if (wait > 0L) delay(wait)
+        // After a burst warning, back off to a much wider gap instead of
+        // retrying at full speed the moment the cooldown expires.
+        val base = if (authenticated) 350L else 1_200L
+        val interval = if (isSecondaryLimited()) base * 4 else base
+        nextRequestAt = System.currentTimeMillis() + interval
     }
 
     suspend fun repositories(user: String, force: Boolean = false): Pair<List<Repo>, ApiResponse> {
@@ -308,10 +482,14 @@ class GitHubApi(
             .url("https://api.github.com/user/starred/$fullName")
             .header("Authorization", "Bearer $token")
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "FleurStore/1.0.3 (Android)")
+            .header("User-Agent", USER_AGENT)
             .method(if (starred) "PUT" else "DELETE", "".toRequestBody("application/json".toMediaType()))
             .build()
-        client.newCall(request).execute().use { response ->
+        val response = apiGate.withPermit {
+            pace(true)
+            client.newCall(request).execute()
+        }
+        response.use { response ->
             if (!response.isSuccessful) {
                 if (response.code == 403 || response.code == 429) {
                     val reset = response.header("X-RateLimit-Reset")?.toLongOrNull() ?: 0L
@@ -337,9 +515,14 @@ class GitHubApi(
                 .url("https://api.github.com/user/starred/$fullName")
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "FleurStore/1.0.3 (Android)")
+                .header("User-Agent", USER_AGENT)
                 .build()
-            runCatching { client.newCall(request).execute().use { response ->
+            runCatching {
+                val response = apiGate.withPermit {
+                    pace(true)
+                    client.newCall(request).execute()
+                }
+                response.use { response ->
                 if (response.code == 403 || response.code == 429) {
                     val reset = response.header("X-RateLimit-Reset")?.toLongOrNull() ?: 0L
                     val retryAfter = response.header("Retry-After")?.toLongOrNull()
@@ -372,9 +555,13 @@ class GitHubApi(
 
     companion object {
         private const val MINUTE = 60_000L
-        private const val TREE_TTL = 24 * 60 * MINUTE
-        private const val RELEASES_TTL = 30 * MINUTE
-        private const val README_TTL = 12 * 60 * MINUTE
+        private const val USER_AGENT = "FleurStore/1.0.4 (Android)"
+        // Read-heavy data is immutable enough that fresh cache is almost always
+        // better than a round trip. Release and tree changes are revalidated by
+        // the update worker and by explicit pull-to-refresh.
+        private const val TREE_TTL = 7 * 24 * 60 * MINUTE
+        private const val RELEASES_TTL = 2 * 60 * MINUTE
+        private const val README_TTL = 24 * 60 * MINUTE
         private val README_NAMES = listOf("README.md", "readme.md", "README.markdown", "README.MD", "README")
     }
 }

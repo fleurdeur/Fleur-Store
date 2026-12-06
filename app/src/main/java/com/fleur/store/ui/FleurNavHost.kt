@@ -6,14 +6,19 @@ import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Home
@@ -27,10 +32,14 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +54,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.fleur.store.data.AppContainer
 import com.fleur.store.data.AppSettings
+import com.fleur.store.ui.components.LocalMotionEnabled
 import com.fleur.store.ui.screens.AboutScreen
 import com.fleur.store.ui.screens.AnnouncementsScreen
 import com.fleur.store.ui.screens.DetailScreen
@@ -122,6 +132,7 @@ fun FleurNavHost(
         onDeepLinkConsumed()
     }
 
+    CompositionLocalProvider(LocalMotionEnabled provides settings.animations) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -141,15 +152,9 @@ fun FleurNavHost(
                                 }
                             },
                             icon = {
-                                if (tab.route == "updates" && pendingUpdates > 0) {
-                                    BadgedBox(badge = { Badge { Text("$pendingUpdates") } }) {
-                                        Icon(tab.icon, contentDescription = tab.label)
-                                    }
-                                } else {
-                                    Icon(tab.icon, contentDescription = tab.label)
-                                }
+                                TabIcon(tab, selected, pendingUpdates)
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label, maxLines = 1) },
                         )
                     }
                 }
@@ -284,6 +289,31 @@ fun FleurNavHost(
                     onOpenUrl = openUrl,
                 )
             }
+        }
+    }
+    }
+}
+
+/**
+ * The selected tab lifts and settles with a small spring, while the unselected
+ * ones rest a touch smaller. The scale is read in the draw phase, so switching
+ * tabs never rebuilds the navigation bar.
+ */
+@Composable
+private fun TabIcon(tab: TabSpec, selected: Boolean, pendingUpdates: Int) {
+    val motion = LocalMotionEnabled.current
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.1f else 1f,
+        animationSpec = if (motion) spring(dampingRatio = 0.42f, stiffness = 520f) else tween(0),
+        label = "tabScale",
+    )
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (tab.route == "updates" && pendingUpdates > 0) {
+            BadgedBox(badge = { Badge { Text("$pendingUpdates") } }) {
+                Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+            }
+        } else {
+            Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
         }
     }
 }

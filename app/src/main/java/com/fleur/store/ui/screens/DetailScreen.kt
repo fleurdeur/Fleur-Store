@@ -4,6 +4,12 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -33,7 +39,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -50,7 +56,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
@@ -89,6 +95,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -116,6 +123,7 @@ import com.fleur.store.ui.components.MarkdownView
 import com.fleur.store.ui.components.SectionHeader
 import com.fleur.store.ui.components.StatusPill
 import com.fleur.store.ui.components.StarMeta
+import com.fleur.store.ui.components.LocalMotionEnabled
 import com.fleur.store.ui.components.revealOnScroll
 import com.fleur.store.ui.formatDate
 import com.fleur.store.ui.recommendedAsset
@@ -201,12 +209,12 @@ fun DetailScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AppIcon(app, 30.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text(app.repo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text(app.repo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
                     IconButton(
@@ -490,7 +498,7 @@ fun DetailScreen(
                                     TextButton(onClick = { onOpenUrl(app.repo.htmlUrl) }) {
                                         Text("GitHub")
                                         Spacer(Modifier.width(4.dp))
-                                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                                     }
                                 }
                                 Surface(
@@ -607,7 +615,7 @@ private fun DetailHeader(
     val label = when {
         status == DownloadStatus.Verifying || status == DownloadStatus.Installing || status == DownloadStatus.VerifyingInstall -> "Installing…"
         status == DownloadStatus.Downloading || status == DownloadStatus.Queued ->
-            if (download != null && download.progress > 0f) "Downloading ${(download.progress * 100).toInt()}%" else "Starting…"
+            if (download.progress > 0f) "Downloading ${(download.progress * 100).toInt()}%" else "Starting…"
         status == DownloadStatus.Paused -> "Resume"
         status == DownloadStatus.Failed -> "Retry"
         installed && !updateAvailable -> "Open"
@@ -641,7 +649,7 @@ private fun DetailHeader(
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(app.repo.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+                    Text(app.repo.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         app.repo.tagline,
@@ -652,7 +660,7 @@ private fun DetailHeader(
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LanguageBadge(app.repo.language)
+                        LanguageBadge(app.repo.language, Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(10.dp))
                         StarMeta(app.repo.stars)
                     }
@@ -673,6 +681,9 @@ private fun DetailHeader(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -711,7 +722,7 @@ private fun DetailHeader(
                     }
                 }
             }
-            if (status == DownloadStatus.Downloading && download != null) {
+            if (status == DownloadStatus.Downloading) {
                 Spacer(Modifier.height(8.dp))
                 DownloadStatusLine(download.progress, download.downloadedBytes, download.totalBytes)
             }
@@ -796,7 +807,11 @@ private fun VersionHistoryRow(
             }
             AnimatedChevron(expanded)
         }
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (LocalMotionEnabled.current) expandVertically() + fadeIn() else EnterTransition.None,
+            exit = if (LocalMotionEnabled.current) shrinkVertically() + fadeOut() else ExitTransition.None,
+        ) {
             Column(Modifier.padding(top = 8.dp)) {
                 MarkdownView(
                     markdown = release.body.ifBlank { "No release notes provided." },
@@ -827,17 +842,19 @@ private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
             color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1.25f),
         )
         if (onClick != null) {
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -847,7 +864,7 @@ private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 private fun AnimatedChevron(expanded: Boolean) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(220),
+        animationSpec = tween(if (LocalMotionEnabled.current) 220 else 0),
         label = "chevron",
     )
     Icon(

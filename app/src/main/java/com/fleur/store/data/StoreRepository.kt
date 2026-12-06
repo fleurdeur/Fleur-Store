@@ -18,31 +18,58 @@ class StoreRepository(
 ) {
     private val releaseCache = ConcurrentHashMap<String, List<Release>>()
     private val mediaCache = ConcurrentHashMap<String, MediaSet>()
+    private val mediaFull = ConcurrentHashMap.newKeySet<String>()
     private val readmeCache = ConcurrentHashMap<String, String>()
-    private val gate = Semaphore(4)
+    private val repoCache = ConcurrentHashMap<String, Repo>()
+    private val repoUpdatedAt = ConcurrentHashMap<String, String>()
+    private val gate = Semaphore(3)
     private var mediaOwner: String? = null
 
     suspend fun snapshot(force: Boolean = false): StoreSnapshot = withContext(Dispatchers.IO) {
         val username = settings.settings.value.username
         try {
             // Free endpoint: learn the real remaining budget before spending it.
-            api.syncBudget()
+            val rate = runCatching { api.syncBudget() }.getOrNull()
+            val authenticated = rate?.authenticated == true
+            val remaining = rate?.remaining ?: 0
             val (repos, response) = api.repositories(username, force)
-            if (force) releaseCache.clear()
+            // Every repository costs one release request. With an anonymous
+            // 60/hour bucket that cannot cover a large catalogue without
+            // exhausting the reserve, so load the freshest entries first and
+            // leave the rest discoverable with an unknown release state.
+            val releaseBudget = if (authenticated) repos.size else (remaining - 8).coerceIn(0, 18)
+            repos.forEach { repoCache[it.fullName] = it }
             if (mediaOwner != username) {
                 mediaCache.clear()
                 readmeCache.clear()
                 mediaOwner = username
             }
             val apps = coroutineScope {
-                repos.map { repo ->
+                repos.mapIndexed { position, repo ->
                     async {
                         gate.withPermit {
                             // One failure (for example a repo with no releases)
-                            // should never blank the whole catalogue.
-                            val list = runCatching { releases(repo.fullName, force) }.getOrDefault(emptyList())
-                            val media = runCatching { media(repo, force) }.getOrDefault(MediaSet())
-                            StoreApp(repo = repo, releases = list, media = media)
+                            // should never blank the whole catalogue. On pull to
+                            // refresh only repos whose metadata changed need a
+                            // release round trip; unchanged entries stay cached.
+                            val refreshReleases = force && (
+                                releaseCache[repo.fullName] == null ||
+                                    repoUpdatedAt[repo.fullName] != repo.updatedAt.orEmpty()
+                                )
+                            val cachedReleases = releaseCache[repo.fullName]
+                            val releaseResult = if (position < releaseBudget || cachedReleases != null) {
+                                runCatching { releases(repo.fullName, refreshReleases) }
+                            } else {
+                                null
+                            }
+                            val list = releaseResult?.getOrNull() ?: cachedReleases.orEmpty()
+                            val loaded = releaseResult?.isSuccess == true || cachedReleases != null
+                            // Home only needs README art; screenshots are
+                            // discovered on the detail screen to save one API
+                            // request per repository during the initial load.
+                            val media = runCatching { media(repo, force, full = false) }.getOrDefault(MediaSet())
+                            repoUpdatedAt[repo.fullName] = repo.updatedAt.orEmpty()
+                            StoreApp(repo = repo, releases = list, media = media, releasesLoaded = loaded)
                         }
                     }
                 }.awaitAll()
@@ -51,7 +78,7 @@ class StoreRepository(
                 apps = apps,
                 rateRemaining = response.rateRemaining,
                 fromCache = response.fromCache,
-                rateLimited = response.rateLimited,
+                rateLimited = response.rateLimited || api.isThrottled(),
             )
         } catch (e: Exception) {
             StoreSnapshot(
@@ -65,10 +92,22 @@ class StoreRepository(
     }
 
     suspend fun repo(fullName: String, force: Boolean = false): Repo? {
+        if (!force) repoCache[fullName]?.let { return it }
         val response = api.get("https://api.github.com/repos/$fullName", force = force)
         val body = response.body ?: return null
-        return runCatching { Repo.fromJson(org.json.JSONObject(body)) }.getOrNull()
+        return runCatching { Repo.fromJson(org.json.JSONObject(body)) }
+            .getOrNull()
+            ?.also { repoCache[fullName] = it }
     }
+
+    suspend fun rateStatus(force: Boolean = false): RateSnapshot? = api.syncBudget(force)
+
+    fun isTokenRejected(): Boolean = api.isTokenRejected()
+
+    fun isThrottled(): Boolean = api.isThrottled()
+
+    /** True when GitHub asked for a pause after a burst of requests. */
+    fun isSecondaryLimited(): Boolean = api.isSecondaryLimited()
 
     suspend fun releases(fullName: String, force: Boolean = false): List<Release> {
         if (!force) releaseCache[fullName]?.let { return it }
@@ -80,16 +119,19 @@ class StoreRepository(
     suspend fun appDetail(repo: Repo, force: Boolean = false): StoreApp = withContext(Dispatchers.IO) {
         val releases = releases(repo.fullName, force)
         val media = media(repo, force)
-        StoreApp(repo, releases, media)
+        StoreApp(repo, releases, media, releasesLoaded = true)
     }
 
-    suspend fun media(repo: Repo, force: Boolean = false): MediaSet {
+    suspend fun media(repo: Repo, force: Boolean = false, full: Boolean = true): MediaSet {
         // Images change rarely. Keep this in memory for the session and in Room
         // for 24 hours, so browsing and pull-to-refresh do not spend API calls
-        // rediscovering the same tree.
-        mediaCache[repo.fullName]?.let { return it }
-        val result = discoverMedia(repo, force)
+        // rediscovering the same tree. A lightweight README-only result is not
+        // reused when the detail screen asks for the full screenshot set.
+        val cached = mediaCache[repo.fullName]
+        if (cached != null && (!full || mediaFull.contains(repo.fullName))) return cached
+        val result = discoverMedia(repo, force, includeTree = full)
         mediaCache[repo.fullName] = result
+        if (full) mediaFull.add(repo.fullName)
         return result
     }
 
@@ -127,15 +169,15 @@ class StoreRepository(
             repo.fullName !in hidden &&
                 (settings.showForks || !repo.fork) &&
                 (settings.showArchived || !repo.archived) &&
-                (settings.showNoRelease || app.hasInstallableRelease)
+                (settings.showNoRelease || app.hasInstallableRelease || !app.releasesLoaded)
         }
     }
 
-    private suspend fun discoverMedia(repo: Repo, force: Boolean): MediaSet {
+    private suspend fun discoverMedia(repo: Repo, force: Boolean, includeTree: Boolean): MediaSet {
         val readme = readme(repo, force)
-        val tree = runCatching {
+        val tree = if (includeTree) runCatching {
             api.tree(repo.fullName, repo.defaultBranch, force)
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()) else emptyList()
         return MediaDiscovery.discover(repo, readme, tree)
     }
 

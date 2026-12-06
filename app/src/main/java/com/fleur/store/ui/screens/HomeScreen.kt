@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Campaign
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +83,7 @@ fun HomeScreen(
     val downloaded = apps.sortedByDescending { it.downloadCount }.take(10)
     val languages = apps.mapNotNull { it.repo.language }.distinct().take(6)
 
+    val compact = LocalConfiguration.current.screenWidthDp < 360
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
@@ -87,19 +92,23 @@ fun HomeScreen(
             FleurLogo(Modifier.size(30.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Fleur Store", style = MaterialTheme.typography.titleLarge)
+                Text("Fleur Store", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "made for @${settings.username}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             IconButton(onClick = onSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search apps")
             }
-            BadgedBox(badge = { if (announcements.isNotEmpty()) Badge() }) {
-                IconButton(onClick = onAnnouncements) {
-                    Icon(Icons.Rounded.Campaign, contentDescription = "Announcements")
+            if (!compact) {
+                BadgedBox(badge = { if (announcements.isNotEmpty()) Badge() }) {
+                    IconButton(onClick = onAnnouncements) {
+                        Icon(Icons.Rounded.Campaign, contentDescription = "Announcements")
+                    }
                 }
             }
             IconButton(onClick = onSettings) {
@@ -126,6 +135,9 @@ fun HomeScreen(
                                 "${apps.size} ${if (apps.size == 1) "app" else "apps"} from GitHub",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                             Spacer(Modifier.width(8.dp))
                             val remaining = state.rateRemaining
@@ -157,6 +169,28 @@ fun HomeScreen(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                if (state.rateLimited && !(state.fromCache && apps.isNotEmpty())) {
+                    item {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onSettings)
+                                .padding(horizontal = 20.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "GitHub paused requests to protect your hourly limit · open Settings",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -170,7 +204,10 @@ fun HomeScreen(
                 if (state.loading) {
                     item { ShimmerBox(Modifier.padding(20.dp).fillMaxWidth().height(320.dp)) }
                     item {
-                        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
                             repeat(3) { ShimmerBox(Modifier.width(150.dp).height(170.dp)) }
                         }
                     }

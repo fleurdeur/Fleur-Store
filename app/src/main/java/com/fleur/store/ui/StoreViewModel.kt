@@ -80,10 +80,11 @@ class StoreViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refresh() {
-        // Pull-to-refresh is still explicit, but a 20 second floor prevents an
-        // accidental refresh storm from spending a whole hourly budget.
+        // Pull-to-refresh is still explicit, but a 45 second floor prevents an
+        // accidental refresh storm from spending a whole hourly budget or
+        // tripping GitHub secondary limits.
         val now = System.currentTimeMillis()
-        if (now - lastRefreshAt < 20_000L) return
+        if (now - lastRefreshAt < 45_000L) return
         lastRefreshAt = now
         load(force = true)
     }

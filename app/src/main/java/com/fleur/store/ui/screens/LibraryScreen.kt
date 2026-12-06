@@ -267,6 +267,8 @@ private fun InstalledLibraryRow(
                 "v${record.versionName}" + if (hasUpdate) " · update available" else " · installed",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (hasUpdate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (hasUpdate) StatusPill("Update")

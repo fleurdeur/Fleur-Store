@@ -18,8 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -69,11 +69,11 @@ fun DeveloperScreen(
             TopAppBar(
                 title = { Text("Developer") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
                     IconButton(onClick = { onOpenUrl("https://github.com/${profile?.login ?: "fleurdeur"}") }) {
-                        Icon(Icons.Rounded.OpenInNew, contentDescription = "Open GitHub profile")
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open GitHub profile")
                     }
                 },
             )

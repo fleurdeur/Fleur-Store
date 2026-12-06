@@ -196,6 +196,8 @@ data class StoreApp(
     val repo: Repo,
     val releases: List<Release> = emptyList(),
     val media: MediaSet = MediaSet(),
+    /** False when the release request was skipped because the API budget was low. */
+    val releasesLoaded: Boolean = true,
 ) {
     val latestStable: Release? get() = releases.filter { !it.prerelease && !it.draft && it.apks.isNotEmpty() }
         .maxByOrNull { it.publishedAt.orEmpty() }

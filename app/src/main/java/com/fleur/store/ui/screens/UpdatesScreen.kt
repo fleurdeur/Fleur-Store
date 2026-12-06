@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -189,11 +188,13 @@ private fun UpdateCard(
                 AppIcon(item.app, 54.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
-                    Text(item.app.repo.name, style = MaterialTheme.typography.titleMedium)
+                    Text(item.app.repo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "${item.installed.versionName}  →  ${item.release.tagName}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         "Released ${relativeTime(item.release.publishedAt)}" +
@@ -254,7 +255,7 @@ private fun InstalledRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(app?.repo?.name ?: record.repoFullName.substringAfter('/'), style = MaterialTheme.typography.titleSmall)
+            Text(app?.repo?.name ?: record.repoFullName.substringAfter('/'), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "Version ${record.versionName}" + if (hasUpdate) " · update available" else "",
                 style = MaterialTheme.typography.labelSmall,

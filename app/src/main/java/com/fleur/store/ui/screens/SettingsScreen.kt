@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
-import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -94,6 +96,11 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var hasToken by remember { mutableStateOf(container.tokens.hasToken()) }
+    var tokenStored by remember { mutableStateOf(container.tokens.hasStoredToken()) }
+    var rateStatus by remember { mutableStateOf<com.fleur.store.data.RateSnapshot?>(null) }
+    var tokenRejected by remember { mutableStateOf(false) }
+    var throttled by remember { mutableStateOf(false) }
+    var secondary by remember { mutableStateOf(false) }
     var showTokenDialog by remember { mutableStateOf(false) }
     var tokenDraft by remember { mutableStateOf("") }
     var usernameDraft by remember { mutableStateOf(settings.username) }
@@ -103,6 +110,29 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         cacheBytes = runCatching { container.repository.cacheSizeBytes() }.getOrDefault(0L)
+        rateStatus = runCatching { container.repository.rateStatus(force = true) }.getOrNull()
+        tokenRejected = container.repository.isTokenRejected()
+        throttled = container.repository.isThrottled()
+    }
+
+    fun refreshRateStatus() {
+        scope.launch {
+            rateStatus = runCatching { container.repository.rateStatus(force = true) }.getOrNull()
+            tokenRejected = container.repository.isTokenRejected()
+            throttled = container.repository.isThrottled()
+            secondary = container.repository.isSecondaryLimited()
+        }
+    }
+
+    val tokenSubtitle = when {
+        tokenStored && !hasToken -> "Saved token can't be read · tap to re-enter"
+        tokenRejected -> "Token rejected by GitHub · using anonymous access"
+        !hasToken -> "Recommended · 5,000 calls/hour, encrypted"
+        throttled || secondary -> "Connected · briefly slowing down burst requests"
+        rateStatus == null -> "Connected · checking the live budget…"
+        rateStatus!!.limit > 60 -> "Connected · " + com.fleur.store.data.formatCount(rateStatus!!.remaining) +
+            " of " + com.fleur.store.data.formatCount(rateStatus!!.limit) + " calls left"
+        else -> "Connected · " + rateStatus!!.remaining + " anonymous calls left"
     }
 
     fun update(transform: (AppSettings) -> AppSettings) = container.settings.update(transform)
@@ -115,7 +145,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 },
             )
         },
@@ -163,7 +193,7 @@ fun SettingsScreen(
                     ClickRow(
                         icon = Icons.Rounded.Key,
                         title = "GitHub access token",
-                        subtitle = if (hasToken) "Connected · 5,000 API calls/hour" else "Recommended · 5,000 API calls/hour, encrypted",
+                        subtitle = tokenSubtitle,
                         onClick = { tokenDraft = ""; showTokenDialog = true },
                     )
                 }
@@ -174,7 +204,10 @@ fun SettingsScreen(
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text("Theme", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (value, label) ->
                                 FilterChip(
                                     selected = settings.themeMode == value,
@@ -201,7 +234,7 @@ fun SettingsScreen(
                     SwitchRow(
                         icon = Icons.Rounded.Animation,
                         title = "Motion and tilt",
-                        subtitle = "Scroll reveals and accelerometer parallax on app pages",
+                        subtitle = "Scroll reveals, floating icons and page transitions",
                         checked = settings.animations,
                         onCheckedChange = { value -> update { it.copy(animations = value) } },
                     )
@@ -263,7 +296,10 @@ fun SettingsScreen(
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text("Check every", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             listOf(3, 6, 12, 24).forEach { hours ->
                                 FilterChip(
                                     selected = settings.updateHours == hours,
@@ -413,7 +449,9 @@ fun SettingsScreen(
                         TextButton(onClick = {
                             container.tokens.clear()
                             hasToken = false
+                            tokenStored = false
                             showTokenDialog = false
+                            refreshRateStatus()
                             scope.launch { snackbar.showSnackbar("Token removed") }
                         }) { Text("Remove saved token") }
                     }
@@ -426,9 +464,11 @@ fun SettingsScreen(
                         runCatching { container.tokens.save(tokenDraft.trim()) }
                             .onSuccess {
                                 hasToken = true
+                                tokenStored = true
                                 showTokenDialog = false
                                 tokenDraft = ""
-                                scope.launch { snackbar.showSnackbar("Token saved securely") }
+                                refreshRateStatus()
+                                scope.launch { snackbar.showSnackbar("Token saved · checking GitHub") }
                             }
                             .onFailure { error ->
                                 scope.launch { snackbar.showSnackbar(error.message ?: "Could not save token") }
@@ -500,11 +540,13 @@ private fun SwitchRow(
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -525,12 +567,12 @@ private fun ClickRow(
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.4 — 7 December 2026
+
+- Rewrote the Markdown renderer around GitHub-flavoured Markdown: tables (with alignment, escaping and horizontal scroll), task lists, nested lists and quotes, fenced code with a language label, alerts, collapsible `<details>`, `<picture>`/`<img>` artwork, centred `<p>`/`<table>` blocks, entities, emoji shortcodes, reference links and autolinks.
+- README links now carry their target, so they read correctly with a screen reader, and a README with unusual markup falls back to plain text instead of breaking the page.
+- Relative README images resolve against the repository (including `../` paths), so artwork in sibling folders renders.
+- Fixed text running out of place: long names, versions, taglines, languages, settings rows and tab labels now wrap or ellipsize instead of overflowing. Narrow screens hide the redundant announcements button, long chip rows scroll, and table cells keep a readable width.
+- Reduced GitHub API usage: the catalogue no longer requests a file tree per repository during the first load, screenshot discovery happens only on an app page, anonymous sessions load a bounded number of release lists and leave the rest visible, and background update checks respect the remaining budget.
+- Added a secondary-limit grid: a `403`/`429` burst warning no longer blocks the app for an hour, the client waits for `Retry-After`, then paces requests four times slower until the warning expires. A rejected token now falls back to anonymous reads everywhere, including the budget check.
+- Pull-to-refresh floor raised to 45 seconds and request pacing widened so bursts cannot trip GitHub’s abuse detection.
+- Motion is now procedural rather than decorative-only: the logo sways and floats, app icons settle in with a spring, featured banners count up their stars and downloads, the selected tab springs, and README blocks fade in as they appear. Every animation reads its value in the draw phase and switches off with the motion setting.
+- Bumped the API user agent to 1.0.4.
+
 ## 1.0.3 — 6 December 2026
 
 - Fixed the app-detail header drawing beneath the status bar and transparent top app bar. The hero now starts below both system insets and still scrolls underneath the bar.
